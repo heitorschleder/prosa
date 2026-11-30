@@ -1,0 +1,158 @@
+/* The chat frame. Trama tokens only; the frame fills its iframe. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--color-surface);
+}
+
+.pw {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: var(--leading);
+  color: var(--color-text);
+}
+
+.pw [hidden] {
+  display: none !important;
+}
+
+.pw-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border);
+}
+
+.pw-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.pw-close {
+  margin-left: auto;
+}
+
+.pw-statusbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-muted);
+  border-bottom: var(--border);
+}
+
+.pw-status {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.pw-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+}
+
+.pw-empty {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.pw-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pw-message {
+  max-width: 88%;
+}
+
+.pw-message--customer {
+  align-self: flex-end;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-accent-subtle);
+  border-radius: var(--radius);
+}
+
+.pw-message--assistant,
+.pw-message--operator {
+  align-self: flex-start;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border);
+  border-radius: var(--radius);
+}
+
+.pw-message--operator {
+  border-left: 3px solid var(--color-accent);
+}
+
+.pw-message--system {
+  align-self: center;
+  max-width: 100%;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.pw-meta {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.pw-author {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.pw-text-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pw-pending {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.pw-error {
+  margin: 0 var(--space-3) var(--space-2);
+}
+
+.pw-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-top: var(--border);
+}
+
+.pw-text {
+  flex: 1;
+  min-height: calc(var(--control-height) * 1.5);
+  max-height: 120px;
+  resize: vertical;
+  font: inherit;
+}
+
+.pw-closed {
+  padding: var(--space-3);
+  border-top: var(--border);
+}
