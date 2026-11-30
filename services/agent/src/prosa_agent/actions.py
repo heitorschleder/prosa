@@ -3,7 +3,9 @@
 The model can only create a PENDING action. `confirm` is called by the operator's request, never
 by the model, and executes the refund at most once:
 
-- the action row is locked (`SELECT … FOR UPDATE`) for the whole call, so concurrent confirms
+- the attempt is committed before Vintém is called, so a crash after Vintém refunded still leaves
+  a record that the refund may have happened;
+- the action row is locked (`SELECT … FOR UPDATE`) while Vintém is called, so concurrent confirms
   queue and the later ones see EXECUTED;
 - the Vintém request carries `Idempotency-Key: prosa-action-<id>`, so a retry after a lost
   answer replays the first refund instead of making a second one;
@@ -150,8 +152,9 @@ class ActionStore:
         return action
 
     def confirm(self, conn: psycopg.Connection, action_id: uuid.UUID) -> Action:
-        unavailable: DownstreamUnavailable | None = None
-        closed: ActionClosed | None = None
+        # Step 1: record the attempt and commit it before Vintém is called. If this process dies
+        # after Vintém refunded but before step 2 commits, the attempt is still on record, so the
+        # action never expires and the next confirm resends the same key.
         with conn.transaction():
             action = self._lock(conn, action_id)
             if action.status == "EXECUTED":
@@ -159,47 +162,56 @@ class ActionStore:
             if action.status != "PENDING":
                 raise ActionClosed(action, f"action {action_id} is {action.status} and cannot be confirmed")
             past_expiry = conn.execute("SELECT now() >= %s", (action.expires_at,)).fetchone()
-            if action.attempts == 0 and past_expiry is not None and past_expiry[0]:
+            expire = action.attempts == 0 and past_expiry is not None and bool(past_expiry[0])
+            if expire:
                 action = self._close(conn, action, "EXPIRED", None, None)
                 append_event(
                     conn,
                     action.conversation_id,
                     f"Action {action.id} expired before the operator confirmed it; nothing was refunded.",
                 )
-                closed = ActionClosed(
-                    action, f"action {action_id} expired; ask the assistant to propose it again"
-                )
             else:
                 conn.execute("UPDATE agent.actions SET attempts = attempts + 1 WHERE id = %s", (action_id,))
-                try:
-                    result = self._vintem.refund(
-                        str(action.payment_id), action.amount_minor, f"prosa-action-{action.id}"
-                    )
-                except DownstreamUnavailable as e:
-                    unavailable = e  # keep the attempt count: the refund may have landed
-                except DownstreamError as e:
-                    action = self._close(conn, action, "FAILED", None, f"{e.code}: {e.detail}")
-                    append_event(
-                        conn,
-                        action.conversation_id,
-                        f"The operator confirmed action {action.id}, but Vintém refused the refund"
-                        f" ({e.code}: {e.detail}). Nothing was refunded.",
-                    )
-                else:
-                    action = self._close(conn, action, "EXECUTED", result, None)
-                    refunded = format_brl(action.amount_minor)
-                    total = format_brl(int(result.get("refundedMinor", 0)))
-                    append_event(
-                        conn,
-                        action.conversation_id,
-                        f"The operator confirmed action {action.id}: Vintém refunded {refunded} on payment"
-                        f" {action.payment_id}. The payment is now {result.get('status')}, with {total}"
-                        " refunded in total.",
-                    )
+        if expire:
+            raise ActionClosed(action, f"action {action_id} expired; ask the assistant to propose it again")
+
+        # Step 2: lock again and call Vintém. Concurrent confirms queue on the lock; one that gets it
+        # after another finished sees EXECUTED. Two calls in a row would carry the same key, which
+        # Vintém answers with the first refund.
+        unavailable: DownstreamUnavailable | None = None
+        with conn.transaction():
+            action = self._lock(conn, action_id)
+            if action.status != "PENDING":
+                if action.status == "EXECUTED":
+                    return action
+                raise ActionClosed(action, f"action {action_id} is {action.status} and cannot be confirmed")
+            try:
+                result = self._vintem.refund(
+                    str(action.payment_id), action.amount_minor, f"prosa-action-{action.id}"
+                )
+            except DownstreamUnavailable as e:
+                unavailable = e
+            except DownstreamError as e:
+                action = self._close(conn, action, "FAILED", None, f"{e.code}: {e.detail}")
+                append_event(
+                    conn,
+                    action.conversation_id,
+                    f"The operator confirmed action {action.id}, but Vintém refused the refund"
+                    f" ({e.code}: {e.detail}). Nothing was refunded.",
+                )
+            else:
+                action = self._close(conn, action, "EXECUTED", result, None)
+                refunded = format_brl(action.amount_minor)
+                total = format_brl(int(result.get("refundedMinor", 0)))
+                append_event(
+                    conn,
+                    action.conversation_id,
+                    f"The operator confirmed action {action.id}: Vintém refunded {refunded} on payment"
+                    f" {action.payment_id}. The payment is now {result.get('status')}, with {total}"
+                    " refunded in total.",
+                )
         if unavailable is not None:
             raise unavailable
-        if closed is not None:
-            raise closed
         return action
 
     def reject(self, conn: psycopg.Connection, action_id: uuid.UUID) -> Action:

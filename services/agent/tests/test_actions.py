@@ -150,3 +150,26 @@ def test_reject_after_execution_is_refused(
 def test_unknown_action(conn: psycopg.Connection, store: ActionStore) -> None:
     with pytest.raises(ActionNotFound):
         store.confirm(conn, uuid.uuid4())
+
+
+def test_crash_after_refund_keeps_the_attempt_so_the_action_never_expires(
+    conn: psycopg.Connection, store: ActionStore, vintem: FakeVintem
+) -> None:
+    action = propose(conn, store, vintem)
+    real_refund = store._vintem.refund
+
+    def refund_then_crash(payment_id: str, amount_minor: int, key: str) -> dict[str, object]:
+        real_refund(payment_id, amount_minor, key)
+        raise RuntimeError("process died before recording the result")
+
+    store._vintem.refund = refund_then_crash  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError):
+        store.confirm(conn, action.id)
+    conn.rollback()
+    store._vintem.refund = real_refund  # type: ignore[method-assign]
+    conn.execute(
+        "UPDATE agent.actions SET expires_at = now() - interval '1 hour' WHERE id = %s", (action.id,)
+    )
+    conn.commit()
+    assert store.confirm(conn, action.id).status == "EXECUTED"
+    assert vintem.refunds_applied == 1
