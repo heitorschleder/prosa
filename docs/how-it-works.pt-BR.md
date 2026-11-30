@@ -181,7 +181,65 @@ Era por isso que a tentativa precisava ser comitada antes da chamada: na primeir
 na mesma transação, voltava para zero no crash, e a ação podia expirar com o dinheiro já devolvido.
 Um teste (`test_crash_after_refund_keeps_the_attempt_so_the_action_never_expires`) reproduz isso.
 
-## 8. Avaliação (`evals/`)
+## 8. O widget de chat e a fila de atendimento humano
+
+### Dois canais, duas confianças
+
+O operador (A2) tem token e pode propor estornos. O comprador no widget é anônimo e pode digitar
+qualquer coisa. Por isso cada conversa tem um **canal** (`operator` ou `widget`), e o canal decide o
+prompt, as ferramentas e os limites. A fronteira de confiança é a **caixa de ferramentas**, não o
+prompt: no widget o modelo só tem `search_docs`, `track_my_order` e `handoff_to_human`. Não existe
+ferramenta de pagamento ou estorno para ele ser convencido a usar.
+
+`track_my_order` pede o número do pedido **e** o e-mail da compra. E-mail errado e pedido inexistente
+recebem exatamente a mesma resposta, para não confirmar que um pedido existe. Depois de 5 falhas na
+mesma conversa, a ferramenta para de consultar. A resposta não traz nome, e-mail, endereço, ids de
+pagamento, código Pix nem a posição do entregador.
+
+O comprador se identifica por um **token de visitante**: 32 bytes aleatórios entregues na criação da
+conversa. O banco guarda só o sha256. Token errado, ausente ou de outra conversa dá 404, igual a id
+inexistente.
+
+### Embed com iframe
+
+A loja coloca uma tag `<script>`. O loader cria um botão "Help" e um iframe servido pelo próprio
+agente. Vantagens: a página da loja não lê a conversa, o CSS dela não vaza para o widget, e a API é
+da mesma origem (sem CORS). A única mensagem que o loader aceita do iframe é "fechar", e só da origem
+do agente. No celular o iframe ocupa a tela e o botão some enquanto o chat está aberto.
+
+### A fila
+
+O estado fica na própria linha da conversa: `bot → waiting → assigned → closed`. Toda transição faz
+`SELECT … FOR UPDATE` na linha e decide a partir do que leu. Dois operadores clicando "Claim" ao mesmo
+tempo: o segundo espera o lock, lê `assigned` e recebe `409 "Ana has this conversation"`. Um teste
+com 8 threads garante um vencedor só.
+
+Depois da transferência **o bot para**. O loop confere o status no começo e de novo, com a linha
+travada, na hora de gravar o turno. Se o comprador clica "Talk to a person" enquanto o modelo ainda
+responde, o clique vence: o turno atrasado é descartado com 409, e o widget mantém o texto que não foi
+enviado.
+
+### Polling em vez de WebSocket
+
+O widget pede `GET …?after=<id da última mensagem>` a cada 2 s enquanto está aberto. É um tipo de
+request só, sem conexão longa e sem configuração de proxy. A resposta do operador chega em até ~2 s.
+O caminho de evolução é SSE alimentado por `LISTEN/NOTIFY`, mantendo o mesmo cursor.
+
+### O que o teste ao vivo ensinou
+
+Com `qwen2.5:7b` de verdade, o modelo escreveu "um assistente entrará em contato" **sem chamar**
+`handoff_to_human`. O comprador ficaria esperando ninguém. Ajustar o prompt não bastou. Por isso
+existe uma checagem determinística: uma resposta do widget que promete uma pessoa (padrões em inglês e
+português, `promises_a_person`) coloca a conversa na fila mesmo assim. Um falso positivo custa um
+olhar do operador; um falso negativo custa um cliente abandonado. O mesmo teste mostrou que o modelo
+lia `READY_FOR_PICKUP` como "retire na loja"; agora cada status de entrega vai com o significado em
+texto (`statusMeaning`).
+
+Pergunta de entrevista provável: "por que não deixar o prompt dizer ao modelo que o usuário é um
+cliente e pronto?" Porque prompt não é controle de acesso. Um texto bem escrito pelo comprador pode
+convencer o modelo; uma ferramenta que não existe, não.
+
+## 9. Avaliação (`evals/`)
 
 Sem número, "o agente ficou melhor" é opinião. A suíte mede duas coisas contra um conjunto rotulado
 (o "golden set"), sempre com as mesmas entradas.

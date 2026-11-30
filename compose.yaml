@@ -1,6 +1,7 @@
 # Prosa: `docker compose up` starts Postgres + pgvector, Ollama, pulls the embedding and chat models,
 # indexes corpus/ once, serves the knowledge API on http://127.0.0.1:8610 and the agent API on
-# http://127.0.0.1:8611. The agent reaches Vintém (:8411) and Balaio (:8421, :8422) on the host;
+# http://127.0.0.1:8611, with the chat widget at /widget/widget.js and the operator console at
+# http://127.0.0.1:8611/console/. The agent reaches Vintém (:8411) and Balaio (:8421, :8422) on the host;
 # start those from their own repositories.
 #
 # To use the Ollama already running on your Mac (Metal GPU, faster), set
@@ -94,7 +95,9 @@ services:
       retries: 20
 
   agent:
-    build: services/agent
+    build:
+      context: .
+      dockerfile: services/agent/Dockerfile
     environment:
       DATABASE_URL: postgresql://prosa:prosa@postgres:5432/prosa
       ASSIST_PROVIDER: ${ASSIST_PROVIDER:-ollama}
@@ -108,6 +111,7 @@ services:
       BALAIO_SHIPPING_URL: ${BALAIO_SHIPPING_URL:-http://host.docker.internal:8422}
       # Sandbox value for a local demo; set your own anywhere else.
       OPERATOR_TOKEN: ${OPERATOR_TOKEN:-sandbox-operator-token}
+      WIDGET_MAX_BOT_TURNS: ${WIDGET_MAX_BOT_TURNS:-20}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

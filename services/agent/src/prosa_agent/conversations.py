@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from typing import Any
 
 import psycopg
@@ -19,18 +20,37 @@ def append_event(conn: psycopg.Connection, conversation_id: uuid.UUID, text: str
     )
 
 
+@dataclass(frozen=True)
+class ConversationState:
+    status: str
+    bot_turns: int
+
+
 class ConversationStore:
-    def create(self, conn: psycopg.Connection) -> uuid.UUID:
-        row = conn.execute("INSERT INTO agent.conversations DEFAULT VALUES RETURNING id").fetchone()
+    def create(
+        self, conn: psycopg.Connection, channel: str = "operator", visitor_token_hash: bytes | None = None
+    ) -> uuid.UUID:
+        row = conn.execute(
+            "INSERT INTO agent.conversations (channel, visitor_token_hash) VALUES (%s, %s) RETURNING id",
+            (channel, visitor_token_hash),
+        ).fetchone()
         assert row is not None
         conversation_id: uuid.UUID = row[0]
         return conversation_id
 
-    def exists(self, conn: psycopg.Connection, conversation_id: uuid.UUID) -> bool:
-        return (
-            conn.execute("SELECT 1 FROM agent.conversations WHERE id = %s", (conversation_id,)).fetchone()
-            is not None
-        )
+    def exists(self, conn: psycopg.Connection, conversation_id: uuid.UUID, channel: str = "operator") -> bool:
+        return self.state(conn, conversation_id, channel) is not None
+
+    def state(
+        self, conn: psycopg.Connection, conversation_id: uuid.UUID, channel: str, lock: bool = False
+    ) -> ConversationState | None:
+        """Status and bot-turn count of a conversation on `channel`; None when there is none."""
+        row = conn.execute(
+            "SELECT status, bot_turns FROM agent.conversations WHERE id = %s AND channel = %s"
+            + (" FOR UPDATE" if lock else ""),
+            (conversation_id, channel),
+        ).fetchone()
+        return ConversationState(status=row[0], bot_turns=row[1]) if row else None
 
     def last_message_id(
         self, conn: psycopg.Connection, conversation_id: uuid.UUID, lock: bool = False
@@ -97,6 +117,11 @@ class ConversationStore:
             messages.append(ChatMessage(role="user", content=_with_events(pending_events, "")))
         return messages
 
+    def customer_view(
+        self, conn: psycopg.Connection, conversation_id: uuid.UUID, after: int = 0
+    ) -> list[dict[str, Any]]:
+        return customer_view(conn, conversation_id, after)
+
     def transcript(self, conn: psycopg.Connection, conversation_id: uuid.UUID) -> list[dict[str, Any]]:
         """What the operator sees: their messages, the replies, tool calls and events."""
         rows = conn.execute(
@@ -113,6 +138,34 @@ class ConversationStore:
                 entry["toolName"] = tool_name
             out.append(entry)
         return out
+
+
+CUSTOMER_AUTHORS = {"user": "customer", "assistant": "assistant", "operator": "operator", "event": "system"}
+
+
+def customer_view(
+    conn: psycopg.Connection, conversation_id: uuid.UUID, after: int = 0
+) -> list[dict[str, Any]]:
+    """What the buyer sees: their messages, the assistant's text replies, a person's replies and
+    events. Tool calls and results never leave the service."""
+    rows = conn.execute(
+        "SELECT id, role, content, author, created_at FROM agent.messages"
+        " WHERE conversation_id = %s AND id > %s AND role IN ('user', 'assistant', 'operator', 'event')"
+        " AND content <> '' ORDER BY id",
+        (conversation_id, after),
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for message_id, role, content, author, created_at in rows:
+        entry: dict[str, Any] = {
+            "id": message_id,
+            "author": CUSTOMER_AUTHORS[role],
+            "text": content,
+            "at": created_at.isoformat(),
+        }
+        if role == "operator":
+            entry["operatorName"] = author
+        out.append(entry)
+    return out
 
 
 def _with_events(events: list[str], content: str) -> str:

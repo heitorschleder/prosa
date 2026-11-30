@@ -47,4 +47,5 @@ The third option.
 - Prompt injection can at worst create a proposal the operator sees with the real amounts.
 - The chat needs a second click for every refund; that is the point.
 - The action row stays locked while Vintém answers (10 s timeout at most).
-- In this stage the operator confirms through the API; the chat widget (A3) adds the button.
+- The operator console (A3) shows each proposal with Confirm and Reject buttons; the API stays the
+  same.

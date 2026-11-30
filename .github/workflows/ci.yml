@@ -58,3 +58,37 @@ jobs:
       # Checks the golden sets against corpus/ and runs the eval code against Testcontainers and
       # scripted models. The real benchmark needs Ollama and is run locally (see README, Evaluation).
       - run: uv run pytest -q
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/agent/uv.lock
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      # End-to-end: the agent (Postgres via Testcontainers, fake downstreams, keyword model) serves the
+      # build; a static page on another origin embeds the widget.
+      - run: uv sync --locked
+        working-directory: services/agent
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+        env:
+          CI: "true"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/test-results
