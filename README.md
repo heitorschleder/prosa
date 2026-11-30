@@ -15,18 +15,51 @@ A support assistant for the [Vintém](https://github.com/heitorschleder/vintem) 
 - the **eval suite**, which scores retrieval and the operator agent on a labelled golden set
   ([Evaluation](#evaluation)).
 
-| Widget, 390 px | Operator console, 1440 px |
-| --- | --- |
-| ![](docs/screenshots/widget-assigned-390.png) | ![](docs/screenshots/console-conversation-1440.png) |
+## Demo
+
+A Balaio buyer asks the chat widget where their order is, then asks for a person. Rita, from support,
+joins the conversation:
+
+![A buyer on Balaio's storefront asks the widget where their order is; the assistant looks it up and answers in Portuguese, the buyer presses Talk to a person, and Rita from support joins and replies](docs/images/demo-widget.gif)
+
+Rita takes a handoff in the operator console. She asks the copilot about the order, has it propose a
+R$ 24,90 refund, and confirms the refund. Vintém refunds it, and she closes the conversation:
+
+![The operator console: Rita claims a waiting conversation, replies to the buyer, asks the copilot where the order is and to propose a refund of R$ 24,90, confirms it, and the proposal turns to Refunded](docs/images/demo-console.gif)
+
+Both are recorded by Playwright against the real stacks: Prosa with `qwen2.5:7b` on the host's
+Ollama, Balaio and Vintém. Answers come from the model in real time, about 15 s a turn. Each run makes
+its own sample order, paid by Pix through Vintém's sandbox bank. Balaio's storefront does not embed
+the widget, so the demo adds the one script tag a merchant would. To record them again, with the three
+stacks up and ffmpeg installed:
+
+```bash
+cd apps/web
+npm run demo     # writes docs/images/demo-widget.gif and demo-console.gif
+```
+
+The console demo stops when other handoffs are still open, because they would show in the queue.
+`DEMO_CLEAR_QUEUE=1` closes them first. The 7B model sometimes asks before it proposes a refund, and
+then the demo answers "Yes, propose it." as an operator would.
+
+Screenshots of every widget and console state, at 390 and 1440 px, are in
+[`docs/screenshots/`](docs/screenshots/).
 
 ## Architecture
 
-```
-corpus/vintem/*.md ─┐                                                    ┌─ GET /search?q=…
-corpus/balaio/*.md ─┴─ chunk by heading ─ embed (Ollama) ─ Postgres ─────┤
-                         (≤1500 chars)    nomic-embed-text  pgvector HNSW │  vector rank ─┐
-                                          768-d             + tsvector GIN│  text rank  ──┴─ RRF ─ top k
-                                                                          └─ POST /ingest
+```mermaid
+flowchart LR
+    corpus["corpus/vintem, corpus/balaio<br/>READMEs and ADRs"] --> chunk["one chunk per heading<br/>max 1500 characters"]
+    chunk --> embed["embed with Ollama<br/>nomic-embed-text, 768-d"]
+    embed --> pg[("Postgres<br/>pgvector HNSW<br/>tsvector GIN")]
+    ingest["POST /ingest"] --> chunk
+    search["GET /search?q="] --> vec["vector rank"]
+    search --> txt["text rank"]
+    pg --> vec
+    pg --> txt
+    vec --> rrf["Reciprocal Rank Fusion"]
+    txt --> rrf
+    rrf --> top["top k passages<br/>with source and heading"]
 ```
 
 - **Chunking** ([ADR 0003](docs/adr/0003-chunking-and-embeddings.md)): one chunk per heading section,
@@ -48,14 +81,18 @@ Python 3.12, FastAPI, psycopg 3 with explicit SQL, pgvector
 
 ### Agent
 
-```
-operator ── POST /conversations/{id}/messages ──▶ agent loop ──▶ chat model (Ollama qwen2.5:7b, or Claude)
-                                                    │  ▲
-                                         tool calls ▼  │ results (data, never instructions)
-              search_docs ─▶ knowledge   get_payment ─▶ Vintém   track_order ─▶ Balaio orders + shipping
-              propose_refund ─▶ checks against Vintém ─▶ PENDING action (nothing refunded)
-
-operator ── POST /actions/{id}/confirm ──▶ lock action ─▶ Vintém refund, Idempotency-Key prosa-action-<id>
+```mermaid
+flowchart LR
+    op["operator"] -->|"POST /conversations/{id}/messages"| loop["agent loop<br/>at most 6 tool rounds"]
+    loop <-->|"tool calls and results<br/>(data, never instructions)"| model["chat model<br/>Ollama qwen2.5:7b, or Claude"]
+    loop --> search_docs --> knowledge["knowledge service"]
+    loop --> get_payment --> vintem["Vintém"]
+    loop --> track_order --> balaio["Balaio orders and shipping"]
+    loop --> propose["propose_refund"] -->|"checks status, amount, limit"| vintem
+    propose --> pending[("PENDING action<br/>nothing refunded")]
+    op -->|"POST /actions/{id}/confirm"| confirm["lock the action row"]
+    pending --> confirm
+    confirm -->|"refund, Idempotency-Key<br/>prosa-action-&lt;id&gt;"| vintem
 ```
 
 - **Loop** ([ADR 0005](docs/adr/0005-agent-loop-and-providers.md)): the model calls tools until it answers
@@ -74,18 +111,31 @@ operator ── POST /actions/{id}/confirm ──▶ lock action ─▶ Vintém 
 
 ### Chat widget and handoff
 
+```mermaid
+sequenceDiagram
+    participant B as Buyer (widget iframe)
+    participant W as Widget API
+    participant L as Agent loop
+    participant O as Operator console
+    B->>W: POST /widget/api/conversations (visitor token)
+    B->>W: POST …/messages
+    W->>L: status bot: customer tools only<br/>search_docs, track_my_order, handoff_to_human
+    L-->>B: answer
+    B->>W: Talk to a person (POST …/handoff)
+    Note over W: status waiting. The bot stops,<br/>a late answer is dropped
+    B->>W: more messages, stored for the person
+    O->>W: GET /handoffs?status=waiting (every 5 s)
+    O->>W: POST /handoffs/{id}/claim
+    Note over W: row lock: one winner,<br/>the other gets 409 "Rita has this conversation"
+    O->>W: POST /handoffs/{id}/messages
+    B->>W: GET …?after=<messageId> (every 2 s)
+    W-->>B: "Rita joined", Rita's reply
+    O->>W: POST /handoffs/{id}/close
+    W-->>B: closed, offer a new conversation
 ```
-storefront page ── <script src=…/widget/widget.js> ── launcher + iframe (agent origin)
-                                                         │ visitor token
-                    POST /widget/api/conversations/{id}/messages
-                         │ status bot ──▶ agent loop, customer tools: search_docs, track_my_order,
-                         │                handoff_to_human (no payments, no refunds)
-                         │ status waiting/assigned ──▶ stored for the person, no model
-                    GET  …?after=<messageId> every 2 s ◀── replies, "Ana joined", "closed"
 
-operator console (/console/) ── queue ── claim (row lock: one winner) ── reply ── close
-                                     └── copilot beside it (A2 tools, Confirm/Reject refund)
-```
+The console shows the copilot beside the conversation, with the A2 tools and Confirm and Reject
+buttons for refunds.
 
 - **Two channels, two trust levels** ([ADR 0007](docs/adr/0007-widget-channel-and-trust.md)). Widget
   conversations get their own prompt and tools. `track_my_order` needs the order number and the
@@ -466,6 +516,9 @@ The end-to-end tests run the real agent with fake Vintém, Balaio and knowledge 
 - the phone layout;
 - two operators claiming at once, a reply reaching the widget, a refund confirmed from the copilot,
   and closing.
+
+The script that turns the demo recordings into GIFs has its own test (needs ffmpeg):
+`bash scripts/demo-gif.test.sh`.
 
 `test_real_ollama_calls_get_payment_for_a_status_question` runs against a local `qwen2.5:7b` and skips
 itself when it is not pulled.
