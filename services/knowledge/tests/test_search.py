@@ -80,3 +80,12 @@ def test_k_limits_results(indexed: psycopg.Connection) -> None:
 
 def test_empty_index_returns_empty(conn: psycopg.Connection) -> None:
     assert search(conn, HashingEmbedder(), "anything", k=5) == []
+
+
+def test_long_question_still_uses_text_side(indexed: psycopg.Connection) -> None:
+    # No chunk contains every word of a chat-style question; the text side must still rank
+    # the chunks that share its rarer terms instead of matching nothing.
+    question = "what does the idempotency-conflict answer mean for my refund?"
+    hits = search(indexed, HashingEmbedder(), question, k=2)
+    assert hits[0].path == "adr/0003-idempotency.md"
+    assert hits[0].text_rank == 1

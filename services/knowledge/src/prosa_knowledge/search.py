@@ -12,7 +12,12 @@ from prosa_knowledge.embeddings import Embedder
 RRF_K = 60
 
 _SQL = """
-WITH q AS (SELECT websearch_to_tsquery('english', %(q)s) AS tsq),
+-- OR of the query's lexemes: chat questions never have every word in one chunk, so an AND
+-- query (plainto/websearch) would leave the text side empty; ts_rank_cd still favours chunks
+-- that match more terms, closer together.
+WITH q AS (
+    SELECT nullif(replace(plainto_tsquery('english', %(q)s)::text, ' & ', ' | '), '')::tsquery AS tsq
+),
 vec_candidates AS (
     SELECT c.id, c.embedding <=> %(v)s::vector AS distance
     FROM chunks c JOIN documents d ON d.id = c.document_id
@@ -64,7 +69,8 @@ def search(
 
     Each side contributes up to max(4k, 20) candidates; a chunk scores the sum of
     ``1 / (RRF_K + rank)`` over the sides it appears on. Vectors catch paraphrases; full text
-    catches exact identifiers (error codes, header names) that embeddings blur. A query with no
+    catches exact identifiers (error codes, header names) that embeddings blur; it matches any of
+    the query's words, ranked by how many and how close. A query with no
     searchable words (stop-words, punctuation) has an empty text side and is answered by vectors.
     """
     vector = embedder.embed_query(query)
