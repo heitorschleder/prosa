@@ -1,5 +1,7 @@
-# Prosa: `docker compose up` starts Postgres + pgvector, Ollama, pulls the embedding model,
-# indexes corpus/ once, and serves the knowledge API on http://127.0.0.1:8610.
+# Prosa: `docker compose up` starts Postgres + pgvector, Ollama, pulls the embedding and chat models,
+# indexes corpus/ once, serves the knowledge API on http://127.0.0.1:8610 and the agent API on
+# http://127.0.0.1:8611. The agent reaches Vintém (:8411) and Balaio (:8421, :8422) on the host;
+# start those from their own repositories.
 #
 # To use the Ollama already running on your Mac (Metal GPU, faster), set
 #   OLLAMA_URL=http://host.docker.internal:11434
@@ -42,12 +44,17 @@ services:
 
   ollama-pull:
     image: ollama/ollama:latest
+    # Pulls into whichever Ollama the services use, so OLLAMA_URL=host.docker.internal pulls on the host.
     environment:
-      OLLAMA_HOST: ollama:11434
-    entrypoint: ["ollama", "pull", "${EMBED_MODEL:-nomic-embed-text}"]
+      OLLAMA_HOST: ${OLLAMA_URL:-http://ollama:11434}
+      EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+      CHAT_MODEL: ${CHAT_MODEL:-qwen2.5:7b}
+    entrypoint: ["sh", "-c", "ollama pull \"$$EMBED_MODEL\" && ollama pull \"$$CHAT_MODEL\""]
     depends_on:
       ollama:
         condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: "no"
 
   ingest:
@@ -56,6 +63,8 @@ services:
     environment: *knowledge-env
     volumes:
       - ./corpus:/corpus:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy
@@ -71,11 +80,43 @@ services:
       EMBED_TIMEOUT_S: "15"
     volumes:
       - ./corpus:/corpus:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${KNOWLEDGE_PORT:-8610}:8000"
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  agent:
+    build: services/agent
+    environment:
+      DATABASE_URL: postgresql://prosa:prosa@postgres:5432/prosa
+      ASSIST_PROVIDER: ${ASSIST_PROVIDER:-ollama}
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      CHAT_MODEL: ${CHAT_MODEL:-qwen2.5:7b}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      KNOWLEDGE_URL: http://knowledge:8000
+      VINTEM_URL: ${VINTEM_URL:-http://host.docker.internal:8411}
+      VINTEM_API_KEY: ${VINTEM_API_KEY:-vk_test_SamplePadariaCentralSandbox00001}
+      BALAIO_ORDERS_URL: ${BALAIO_ORDERS_URL:-http://host.docker.internal:8421}
+      BALAIO_SHIPPING_URL: ${BALAIO_SHIPPING_URL:-http://host.docker.internal:8422}
+      # Sandbox value for a local demo; set your own anywhere else.
+      OPERATOR_TOKEN: ${OPERATOR_TOKEN:-sandbox-operator-token}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${AGENT_PORT:-8611}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 3s

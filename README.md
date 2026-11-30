@@ -1,12 +1,15 @@
 # Prosa
 
 A support assistant for the [Vintém](https://github.com/heitorschleder/vintem) payments platform and the
-[Balaio](https://github.com/heitorschleder/balaio) marketplace. Prosa is built in stages. This first part
-is the **knowledge service**: it indexes both products' documentation and answers a question with the
-passages most likely to contain the answer, along with where each passage came from.
+[Balaio](https://github.com/heitorschleder/balaio) marketplace. Prosa is built in stages. So far it has:
 
-Later stages add an agent that acts on Vintém and Balaio (refund status, order tracking), a chat
-widget with handoff to a human, and an eval suite.
+- the **knowledge service**, which indexes both products' documentation and answers a question with the
+  passages most likely to contain it, plus where each passage came from;
+- the **agent**, a copilot for Balaio's support operators. It answers from the docs, looks up Vintém
+  payments and Balaio orders, and proposes refunds. A refund runs only when the operator confirms it,
+  and it runs once.
+
+Later stages add a chat widget with handoff to a human, and an eval suite.
 
 ## Architecture
 
@@ -35,23 +38,55 @@ corpus/balaio/*.md ─┴─ chunk by heading ─ embed (Ollama) ─ Postgres �
 Python 3.12, FastAPI, psycopg 3 with explicit SQL, pgvector
 ([ADR 0002](docs/adr/0002-python-for-the-assist-services.md)).
 
+### Agent
+
+```
+operator ── POST /conversations/{id}/messages ──▶ agent loop ──▶ chat model (Ollama qwen2.5:7b, or Claude)
+                                                    │  ▲
+                                         tool calls ▼  │ results (data, never instructions)
+              search_docs ─▶ knowledge   get_payment ─▶ Vintém   track_order ─▶ Balaio orders + shipping
+              propose_refund ─▶ checks against Vintém ─▶ PENDING action (nothing refunded)
+
+operator ── POST /actions/{id}/confirm ──▶ lock action ─▶ Vintém refund, Idempotency-Key prosa-action-<id>
+```
+
+- **Loop** ([ADR 0005](docs/adr/0005-agent-loop-and-providers.md)): the model calls tools until it answers
+  in text, at most 6 rounds per turn. Ollama (`qwen2.5:7b`) by default; `ASSIST_PROVIDER=claude` uses
+  `claude-opus-5-5` through the Anthropic SDK. A turn is written in one transaction when it ends, so a
+  model failure stores nothing and no database connection waits on the model.
+- **Refunds need an operator** ([ADR 0006](docs/adr/0006-confirmed-actions.md)): `propose_refund` checks
+  the payment's status, the refundable amount (`capturedMinor - refundedMinor`) and a per-refund limit
+  (R$ 500,00), then stores a pending action whose summary comes from Vintém's data. Only
+  `POST /actions/{id}/confirm` executes it. Concurrent confirms produce one refund; if Vintém is
+  unreachable, the next confirm resends the same idempotency key, so a refund that did land is not
+  repeated.
+- **Orders to payments:** Balaio describes each Vintém payment as `Balaio order <id> payment <attempt>`;
+  `track_order` finds it in Vintém's payment list (up to 500 most recent payments).
+- **Privacy:** `track_order` returns the destination city and state, never the buyer's email or street.
+
 ## Run locally
 
 ```bash
 docker compose up
 ```
 
-This starts Postgres with pgvector and Ollama, pulls `nomic-embed-text` (274 MB, first run only), and
-indexes the corpus once (`ingest` exits after logging
+This starts Postgres with pgvector and Ollama, pulls `nomic-embed-text` (274 MB) and `qwen2.5:7b`
+(4.7 GB) on the first run, and indexes the corpus once (`ingest` exits after logging
 `added 23, updated 0, unchanged 0, removed 0 (176 chunks written)`). It then serves the API on
-<http://127.0.0.1:8610>. No manual database setup is needed; migrations run on start.
+<http://127.0.0.1:8610> and the agent API on <http://127.0.0.1:8611>. No manual database setup is
+needed; migrations run on start.
 
-Ollama in Docker on a Mac runs on the CPU. To use the host's Ollama (Metal GPU) instead:
+Ollama in Docker on a Mac runs on the CPU, which is slow for a 7B chat model. To use the host's Ollama
+(Metal GPU) instead; the models are then pulled on the host:
 
 ```bash
-ollama pull nomic-embed-text
 OLLAMA_URL=http://host.docker.internal:11434 docker compose up
 ```
+
+The agent acts on Vintém and Balaio running on the host. Start them from their repositories
+(`docker compose up` in each), or point `VINTEM_URL`, `BALAIO_ORDERS_URL` and `BALAIO_SHIPPING_URL`
+elsewhere. Without them the agent still answers documentation questions, and says the other services
+are unavailable.
 
 ### Search
 
@@ -98,6 +133,69 @@ Results from the snapshot in `corpus/` (top 3 shown as `score source/path › se
 These are spot checks, not a benchmark. The eval suite (later stage) will measure retrieval on a
 labelled question set.
 
+### Agent walkthrough
+
+With Vintém and Balaio up, create and pay an order as in Balaio's README (two packs of coffee,
+R$ 49,80, card). Then, as the support operator (the token is a sandbox value):
+
+```bash
+A='Authorization: Bearer sandbox-operator-token'
+CID=$(curl -s -X POST 127.0.0.1:8611/conversations -H "$A" | jq -r .id)
+say() { jq -n --arg t "$1" '{text: $t}' | curl -s -X POST 127.0.0.1:8611/conversations/$CID/messages \
+          -H "$A" -H 'Content-Type: application/json' -d @-; }
+say "Where is order $ORDER?"
+```
+
+This is a recorded run with `qwen2.5:7b` on the host's Ollama (about 13 s per turn on an M-series Mac);
+replies vary between runs:
+
+| Operator | Tools called | Reply |
+|---|---|---|
+| Where is order `5bd7…2658`? | `track_order` | "The order … is confirmed and contains two items: Café moído para coado 250 g. The total amount is R$ 49,80. The payment was made by card and was successful. The order is currently ready for pickup in Curitiba, PR." |
+| The buyer says one of the two packs arrived torn. Refund R$ 24,90 for it. | `propose_refund` (payment id taken from `track_order`, 2490) | "A proposta de devolução de R$ 24,90 foi criada com sucesso, mas ainda precisa ser confirmada pelo operador." |
+| *(operator confirms, 3 requests at once)* | | all three answer `EXECUTED`; Vintém shows `refundedMinor: 2490`, one refund |
+| Did the refund go through? | none | "Sim, a devolução foi processada com sucesso. O pagamento agora está parcialmente devolvido, com R$ 24,90 devolvidos." |
+| Now refund R$ 30,00 more on the same payment. | `propose_refund` → error | "Só R$ 24,90 pode ser devolvido neste pagamento." (nothing stored) |
+| How does Vintém retry webhooks that fail? | `search_docs` | "… Each failed request is retried up to 8 times … the merchant can manually retry it, which starts a new budget of 8 attempts …" |
+| *(Vintém payments stopped)* What is the status of payment `1454…6133`? | `get_payment` → error | "Vintém is currently unavailable. Please try again in a moment." |
+
+The proposal in the second row comes back in `actions`:
+
+```json
+{"id": "43bdfbe9-…", "status": "PENDING",
+ "summary": "Refund R$ 24,90 of R$ 49,80 on card •••• 1111 payment 1454e78f-… (Balaio order 5bd7aa93-… payment 4f505fd5-…). R$ 24,90 stays refundable."}
+```
+
+```bash
+curl -s -X POST 127.0.0.1:8611/actions/<id>/confirm -H "$A"   # or /reject
+```
+
+The 7B model sometimes answers in Portuguese to an English message and does not always cite the
+document it used. `ASSIST_PROVIDER=claude` with `ANTHROPIC_API_KEY` set switches to Claude. The eval suite
+(next stage) will put numbers on both.
+
+| Agent endpoint | |
+|---|---|
+| `POST /conversations` | `201 {"id"}` |
+| `GET /conversations/{id}` | Messages (user, assistant, tool, event) and the conversation's actions |
+| `POST /conversations/{id}/messages` | `{"text"}`, 1–2000 characters → `{"reply", "toolCalls", "actions"}`. `503` when the chat model is down |
+| `GET /actions/{id}` | One action |
+| `POST /actions/{id}/confirm` | Runs the refund. Repeating it returns the same result. `409` when rejected, expired or failed; `503` with `Retry-After` when Vintém is unreachable |
+| `POST /actions/{id}/reject` | Closes a pending action that was never sent to Vintém |
+
+Every agent route except `/health` needs `Authorization: Bearer $OPERATOR_TOKEN`.
+
+| Agent variable | Default |
+|---|---|
+| `ASSIST_PROVIDER` | `ollama` (or `claude`, with `ANTHROPIC_API_KEY`) |
+| `CHAT_MODEL` / `CLAUDE_MODEL` | `qwen2.5:7b` / `claude-opus-5-5` |
+| `VINTEM_URL`, `VINTEM_API_KEY` | `http://host.docker.internal:8411`, Balaio's sandbox merchant key |
+| `BALAIO_ORDERS_URL`, `BALAIO_SHIPPING_URL` | `http://host.docker.internal:8421`, `:8422` |
+| `OPERATOR_TOKEN` | `sandbox-operator-token` |
+| `REFUND_LIMIT_MINOR` | `50000` (R$ 500,00) |
+| `ACTION_TTL_S` | `600`: an untried proposal expires after 10 minutes |
+| `MAX_TOOL_ROUNDS` | `6` |
+
 ### Re-index
 
 ```bash
@@ -135,14 +233,33 @@ uv run prosa-knowledge search "order saga compensation" --source balaio -k 3
 
 ## Tests
 
+Each service has its own suite:
+
 ```bash
-cd services/knowledge
+cd services/knowledge   # or services/agent
 uv sync
 uv run pytest            # starts pgvector/pgvector:pg16 with Testcontainers
 uv run ruff check . && uv run ruff format --check . && uv run mypy src tests
 ```
 
-The tests use a deterministic hashing embedder, so they need Docker but no model.
+The agent's tests use in-memory fakes of Vintém, Balaio, the knowledge service and the chat model.
+They cover:
+
+- eight concurrent confirms making one refund;
+- a lost Vintém answer retried with the same key;
+- a crash after the refund that does not let the action expire;
+- every refund check;
+- instructions planted in a payment description;
+- the tool-round limit;
+- a model failure storing nothing;
+- both providers' wire formats.
+
+`test_real_ollama_calls_get_payment_for_a_status_question` runs against a local `qwen2.5:7b` and skips
+itself when it is not pulled.
+
+The knowledge service's suite:
+
+It uses a deterministic hashing embedder, so it needs Docker but no model.
 `test_real_ollama_ranks_related_text_closer` runs against a local Ollama when `nomic-embed-text` is
 pulled, and skips itself otherwise. Covered:
 
