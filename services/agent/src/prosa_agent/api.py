@@ -12,6 +12,7 @@ import secrets
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any
 
 import anthropic
@@ -19,6 +20,7 @@ import psycopg
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool, PoolTimeout
 from pydantic import BaseModel, StringConstraints
 
@@ -228,6 +230,12 @@ def create_app(
     def reject(action_id: uuid.UUID) -> dict[str, Any]:
         with pool.connection() as conn:
             return actions.reject(conn, action_id).to_json()
+
+    if settings.static_dir:
+        # After the routes, so /widget/api/* reaches the widget router first.
+        static = Path(settings.static_dir)
+        app.mount("/widget", StaticFiles(directory=static / "widget"), name="widget")
+        app.mount("/console", StaticFiles(directory=static / "console", html=True), name="console")
 
     return app
 
