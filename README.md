@@ -23,7 +23,8 @@ corpus/balaio/*.md ─┴─ chunk by heading ─ embed (Ollama) ─ Postgres �
   carries its heading path (`Vintém > Run locally > Payments walkthrough > Webhooks`), and the path is
   embedded with the text.
 - **Incremental ingest:** documents whose content hash and embedding model match the stored ones are
-  skipped. Changed documents are replaced, and removed documents are deleted. Each document commits on
+  skipped. Changed documents are replaced, and removed documents are deleted, including a whole source
+  dropped from the corpus (an empty corpus is refused rather than wiping the index). Each document commits on
   its own, and an advisory lock makes concurrent ingests take turns.
 - **Hybrid retrieval** ([ADR 0004](docs/adr/0004-hybrid-retrieval.md)): HNSW cosine similarity catches
   paraphrases, Postgres full-text search catches exact identifiers (`idempotency-conflict`), and
@@ -83,7 +84,7 @@ curl -s '127.0.0.1:8610/search?q=how+are+webhooks+retried&k=3'
 | `k` | Number of passages, 1–20 (default 5). |
 | `source` | `vintem` or `balaio` to search one product. |
 
-Invalid input returns `422` and an unreachable embedding model returns `503`, both as
+Invalid input returns `422`; an unreachable embedding model or database returns `503`. Both are
 `application/problem+json`.
 
 Results from the snapshot in `corpus/` (top 3 shown as `score source/path › section (vector rank, text rank)`):
@@ -128,7 +129,8 @@ uv run prosa-knowledge search "order saga compensation" --source balaio -k 3
 | `DATABASE_URL` | required |
 | `OLLAMA_URL` | `http://localhost:11434` |
 | `EMBED_MODEL` | `nomic-embed-text` (must return 768-dimension vectors) |
-| `EMBED_TIMEOUT_S` | `30` |
+| `EMBED_TIMEOUT_S` | `30` (compose: 120 for `ingest`, 15 for the API) |
+| `DB_POOL_TIMEOUT_S` | `5` |
 | `CORPUS_DIR` | `../../corpus` |
 
 ## Tests

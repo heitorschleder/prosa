@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
                     search(conn, make_embedder(settings), args.query, k=args.k, source=args.source), start=1
                 ):
                     print(f"{rank:>2}. {hit.score:.4f}  {hit.source}/{hit.path}  {hit.heading}")
-        except EmbeddingUnavailable as e:
+        except (EmbeddingUnavailable, ValueError) as e:
             print(f"error: {e}", file=sys.stderr)
             return 1
     return 0

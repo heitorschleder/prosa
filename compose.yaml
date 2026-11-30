@@ -65,7 +65,10 @@ services:
 
   knowledge:
     build: services/knowledge
-    environment: *knowledge-env
+    environment:
+      <<: *knowledge-env
+      # A search waits for one short embedding; fail fast with 503 instead of queueing requests.
+      EMBED_TIMEOUT_S: "15"
     volumes:
       - ./corpus:/corpus:ro
     ports:

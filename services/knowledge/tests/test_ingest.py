@@ -68,11 +68,18 @@ def test_deleted_doc_removed(conn: psycopg.Connection) -> None:
     assert {p for _, _, p, _ in _chunks(conn)} == {"README.md"}
 
 
-def test_other_source_untouched(conn: psycopg.Connection) -> None:
+def test_source_dropped_from_corpus_is_removed(conn: psycopg.Connection) -> None:
     ingest(conn, HashingEmbedder(), [*DOCS, _doc("README.md", "# Balaio\n\nMarket.\n", source="balaio")])
     report = ingest(conn, HashingEmbedder(), DOCS)
-    assert report.removed == 0
-    assert {s for _, s, _, _ in _chunks(conn)} == {"vintem", "balaio"}
+    assert report.removed == 1
+    assert {s for _, s, _, _ in _chunks(conn)} == {"vintem"}
+
+
+def test_empty_corpus_is_refused_and_index_kept(conn: psycopg.Connection) -> None:
+    ingest(conn, HashingEmbedder(), DOCS)
+    with pytest.raises(ValueError, match="corpus is empty"):
+        ingest(conn, HashingEmbedder(), [])
+    assert len(_chunks(conn)) == 3
 
 
 def test_model_change_reembeds(conn: psycopg.Connection) -> None:

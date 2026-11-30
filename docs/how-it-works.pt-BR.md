@@ -63,7 +63,8 @@ Na reindexação:
 
 - hash e modelo iguais → pula, sem chamar o modelo;
 - hash diferente, ou outro modelo → refaz os trechos daquele documento;
-- documento que saiu do corpus → apaga, mas só dentro das fontes que vieram nesta execução.
+- documento que saiu do corpus → apaga, inclusive uma fonte inteira que foi removida;
+- corpus vazio (diretório errado, volume não montado) → recusa, para não apagar o índice inteiro.
 
 **Concorrência.** No compose, o container `ingest` e um `POST /ingest` podem rodar ao mesmo tempo. Um
 `pg_advisory_lock` de sessão faz um esperar o outro. O segundo lê o estado só depois de pegar o lock,
@@ -114,6 +115,9 @@ sabemos se vale a pena; a suíte de evals (A4) vai dizer.
   Qualquer erro de validação volta como 422 em problem+json.
 - `POST /ingest`: reindexa e devolve as contagens.
 - `GET /health`: testa o banco.
+- A busca gera o vetor da pergunta **antes** de pegar uma conexão do pool. Se o Ollama ficar lento, as
+  conexões não ficam presas esperando por ele. Pool esgotado ou banco fora do ar viram 503 em
+  problem+json, e o pool testa a conexão antes de entregá-la, então um restart do Postgres não gera 500.
 - As migrações rodam no start da API e da CLI, sob um advisory lock de transação. É um runner de umas
   40 linhas no lugar do Alembic, porque não há ORM (ADR 0002).
 - Portas publicadas só em `127.0.0.1`.

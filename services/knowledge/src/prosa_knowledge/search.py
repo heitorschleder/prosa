@@ -73,7 +73,13 @@ def search(
     the query's words, ranked by how many and how close. A query with no
     searchable words (stop-words, punctuation) has an empty text side and is answered by vectors.
     """
-    vector = embedder.embed_query(query)
+    return search_by_vector(conn, query, embedder.embed_query(query), k=k, source=source)
+
+
+def search_by_vector(
+    conn: psycopg.Connection, query: str, vector: list[float], *, k: int = 5, source: str | None = None
+) -> list[Hit]:
+    """`search` with the query already embedded (`vector`); `query` feeds the full-text side."""
     with conn.transaction():
         # Keep scanning the HNSW graph when the source filter removes candidates (pgvector >= 0.8).
         conn.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")

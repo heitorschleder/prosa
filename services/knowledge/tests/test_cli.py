@@ -46,3 +46,13 @@ def test_cli_without_database_url(
     monkeypatch.delenv("DATABASE_URL", raising=False)
     assert cli.main(["migrate"]) == 2
     assert "DATABASE_URL is not set" in capsys.readouterr().err
+
+
+def test_cli_ingest_empty_corpus_exit_1(
+    env: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "make_embedder", lambda settings: HashingEmbedder())
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert cli.main(["ingest", "--corpus", str(empty)]) == 1
+    assert "corpus is empty" in capsys.readouterr().err

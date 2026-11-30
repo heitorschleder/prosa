@@ -24,15 +24,18 @@ class IngestReport:
 
 
 def ingest(conn: psycopg.Connection, embedder: Embedder, docs: Sequence[SourceDocument]) -> IngestReport:
-    """Bring the index in line with `docs` for the sources they belong to.
+    """Bring the index in line with `docs`, the whole corpus.
 
     Runs under a session-level advisory lock, so concurrent ingests (the compose one-shot and
     `POST /ingest`) take turns and the second sees the first one's work. A document is skipped
     when its content hash and embedding model match what is stored. Embedding happens before
     the document's write transaction opens, and each document commits on its own: if the
     embedding service fails midway, the documents already written stay and the error propagates.
-    Documents of these sources that are no longer in `docs` are deleted; other sources are left alone.
+    Stored documents that are no longer in `docs` are deleted, including whole sources dropped from
+    the corpus. An empty `docs` is refused (a wrong mount or path must not wipe the index).
     """
+    if not docs:
+        raise ValueError("corpus is empty: no markdown files found; refusing to delete the whole index")
     conn.rollback()
     conn.execute("SELECT pg_advisory_lock(hashtext(%s))", (_INGEST_LOCK,))
     conn.commit()
@@ -47,12 +50,10 @@ def ingest(conn: psycopg.Connection, embedder: Embedder, docs: Sequence[SourceDo
 def _ingest_locked(
     conn: psycopg.Connection, embedder: Embedder, docs: Sequence[SourceDocument]
 ) -> IngestReport:
-    sources = sorted({d.source for d in docs})
     stored = {
         (source, path): (sha, model)
         for source, path, sha, model in conn.execute(
-            "SELECT source, path, content_sha256, embedding_model FROM documents WHERE source = ANY(%s)",
-            (sources,),
+            "SELECT source, path, content_sha256, embedding_model FROM documents"
         )
     }
     conn.commit()
