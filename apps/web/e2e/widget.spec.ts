@@ -34,3 +34,14 @@ test("the conversation survives a reload, and Escape returns focus to the launch
   await expect(page.locator('iframe[title="Support chat"]')).toBeHidden();
   await expect(page.getByRole("button", { name: "Chat with support" })).toBeFocused();
 });
+
+test("on a phone the open chat covers the page and the launcher does not cover the composer", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const chat = await openWidget(page);
+  await expect(page.getByRole("button", { name: "Chat with support" })).toBeHidden();
+  await chat.getByRole("button", { name: "Send" }).click({ trial: true });
+  await chat.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "Chat with support" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chat with support" })).toBeFocused();
+  await page.close();
+});

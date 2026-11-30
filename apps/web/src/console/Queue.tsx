@@ -72,6 +72,9 @@ export function Queue({ api, pollMs = 5000 }: { api: ConsoleApi; pollMs?: number
           <Table label="Conversations">
             <thead>
               <tr>
+                <th scope="col">
+                  <span className="tr-visually-hidden">Open</span>
+                </th>
                 <th scope="col">{tab === "closed" ? "Asked for a person" : "Waiting"}</th>
                 <th scope="col">Reason</th>
                 <th scope="col">Last customer message</th>
@@ -79,22 +82,19 @@ export function Queue({ api, pollMs = 5000 }: { api: ConsoleApi; pollMs?: number
                   Unanswered
                 </th>
                 <th scope="col">Assigned to</th>
-                <th scope="col">
-                  <span className="tr-visually-hidden">Open</span>
-                </th>
               </tr>
             </thead>
             <tbody>
               {items.map((item) => (
                 <tr key={item.id}>
-                  <td title={fullDate(item.handoffAt)}>{since(item.handoffAt)}</td>
-                  <td>{item.reason ?? "—"}</td>
-                  <td className="pc-preview">{item.lastCustomerMessage || "—"}</td>
-                  <td className="tr-num">{item.waitingMessages}</td>
-                  <td>{item.assignedTo ?? "—"}</td>
                   <td>
                     <a href={`#/c/${item.id}`}>Open</a>
                   </td>
+                  <td title={fullDate(item.handoffAt)}>{since(item.handoffAt)}</td>
+                  <td className="pc-reason-cell">{item.reason ?? "—"}</td>
+                  <td className="pc-preview">{item.lastCustomerMessage || "—"}</td>
+                  <td className="tr-num">{item.waitingMessages}</td>
+                  <td>{item.assignedTo ?? "—"}</td>
                 </tr>
               ))}
             </tbody>

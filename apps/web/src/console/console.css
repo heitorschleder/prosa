@@ -176,3 +176,7 @@
 .pc-back {
   color: var(--color-accent);
 }
+
+.pc-reason-cell {
+  min-width: 180px;
+}

@@ -18,7 +18,8 @@ max-height:calc(100vh - 80px);border:1px solid #dcd8d2;border-radius:4px;backgro
 box-shadow:0 4px 16px rgba(34,32,29,.16)}
 [data-prosa-frame][hidden]{display:none}
 @media (max-width:480px){[data-prosa-frame]{inset:0;width:100%;height:100%;max-height:none;border:0;
-border-radius:0;box-shadow:none}}
+border-radius:0;box-shadow:none}
+[data-prosa-launcher][aria-expanded="true"]{display:none}}
 `;
 
 export function install(doc: Document, scriptSrc: string): void {
