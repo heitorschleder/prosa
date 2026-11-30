@@ -80,6 +80,14 @@ _COLUMNS = (
 )
 
 
+def load_action(conn: psycopg.Connection, action_id: uuid.UUID) -> Action:
+    with conn.cursor(row_factory=class_row(Action)) as cur:
+        action = cur.execute(f"SELECT {_COLUMNS} FROM agent.actions WHERE id = %s", (action_id,)).fetchone()
+    if action is None:
+        raise ActionNotFound(f"action {action_id} does not exist")
+    return action
+
+
 class ActionStore:
     def __init__(self, vintem: VintemClient, ttl_s: int) -> None:
         self._vintem = vintem

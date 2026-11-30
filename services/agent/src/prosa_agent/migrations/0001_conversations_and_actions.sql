@@ -13,6 +13,7 @@ CREATE TABLE agent.messages (
     tool_calls      jsonb,
     tool_call_id    text,
     tool_name       text,
+    is_error        boolean NOT NULL DEFAULT false,
     -- The provider's own representation of an assistant turn (Claude content blocks, thinking
     -- included), replayed unchanged on the next request.
     native          jsonb,

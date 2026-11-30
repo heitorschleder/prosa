@@ -11,8 +11,6 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-import psycopg
-
 from prosa_agent.actions import ActionStore
 from prosa_agent.clients import (
     BalaioClient,
@@ -22,6 +20,7 @@ from prosa_agent.clients import (
     NotFound,
     VintemClient,
 )
+from prosa_agent.db import ConnectionFactory
 from prosa_agent.llm import ToolSpec
 from prosa_agent.money import format_brl
 
@@ -117,7 +116,7 @@ class Toolbox:
         return SPECS
 
     def run(
-        self, conn: psycopg.Connection, conversation_id: uuid.UUID, name: str, arguments: dict[str, Any]
+        self, db: ConnectionFactory, conversation_id: uuid.UUID, name: str, arguments: dict[str, Any]
     ) -> ToolResult:
         try:
             if name == "search_docs":
@@ -127,7 +126,7 @@ class Toolbox:
             if name == "track_order":
                 return self._track_order(_uuid(arguments, "order_id"))
             if name == "propose_refund":
-                return self._propose_refund(conn, conversation_id, arguments)
+                return self._propose_refund(db, conversation_id, arguments)
             raise ToolInputError(f"unknown tool {name!r}; available: {', '.join(s.name for s in SPECS)}")
         except ToolInputError as e:
             return _error(str(e))
@@ -212,7 +211,7 @@ class Toolbox:
         return None
 
     def _propose_refund(
-        self, conn: psycopg.Connection, conversation_id: uuid.UUID, arguments: dict[str, Any]
+        self, db: ConnectionFactory, conversation_id: uuid.UUID, arguments: dict[str, Any]
     ) -> ToolResult:
         payment_id = _uuid(arguments, "payment_id")
         amount = arguments.get("amount_minor")
@@ -221,7 +220,8 @@ class Toolbox:
         if amount <= 0:
             raise ToolInputError("amount_minor must be positive")
         _text(arguments, "reason", 500)
-        existing = self._actions.pending_for(conn, payment_id)
+        with db() as conn:
+            existing = self._actions.pending_for(conn, payment_id)
         if existing is not None:
             return _proposal(
                 existing.id,
@@ -248,7 +248,8 @@ class Toolbox:
             f"Refund {format_brl(amount)} of {captured} on {_method(payment)} payment {payment_id}"
             f" ({payment['description']}). {left} stays refundable."
         )
-        action = self._actions.propose(conn, conversation_id, payment, amount, summary)
+        with db() as conn, conn.transaction():
+            action = self._actions.propose(conn, conversation_id, payment, amount, summary)
         if action.amount_minor != amount:  # another turn proposed one for this payment meanwhile
             return _proposal(
                 action.id,

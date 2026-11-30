@@ -7,11 +7,17 @@ needs to know the other's migrations.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from importlib import resources
 
 import psycopg
 
 _MIGRATION_LOCK = "prosa.agent.migrate"
+
+# Hands out a connection for a short unit of work (the API passes `pool.connection`). Nothing
+# holds a connection while waiting for the chat model.
+ConnectionFactory = Callable[[], AbstractContextManager[psycopg.Connection]]
 
 
 def connect(url: str) -> psycopg.Connection:

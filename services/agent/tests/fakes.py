@@ -10,7 +10,10 @@ from typing import Any
 
 import httpx
 
+from prosa_agent.actions import ActionStore
+from prosa_agent.clients import BalaioClient, KnowledgeClient, VintemClient
 from prosa_agent.llm import ChatMessage, ToolCall, ToolSpec
+from prosa_agent.tools import Toolbox
 
 
 def _problem(status: int, code: str, detail: str) -> httpx.Response:
@@ -215,3 +218,29 @@ def call(name: str, **arguments: Any) -> ChatMessage:
         content="",
         tool_calls=[ToolCall(id=f"call_{uuid.uuid4().hex[:8]}", name=name, arguments=arguments)],
     )
+
+
+class World:
+    def __init__(self) -> None:
+        self.vintem = FakeVintem()
+        self.balaio = FakeBalaio()
+        self.knowledge = FakeKnowledge(
+            hits=[
+                {
+                    "source": "vintem",
+                    "path": "adr/0007-webhooks.md",
+                    "title": "Webhooks",
+                    "heading": "Webhooks > Decision",
+                    "text": "x" * 3000,
+                    "score": 0.03,
+                }
+            ]
+        )
+        vintem = VintemClient("http://vintem", self.vintem.api_key, 5, transport=self.vintem.transport())
+        self.toolbox = Toolbox(
+            vintem=vintem,
+            balaio=BalaioClient("http://orders", "http://shipping", 5, transport=self.balaio.transport()),
+            knowledge=KnowledgeClient("http://knowledge", 5, transport=self.knowledge.transport()),
+            actions=ActionStore(vintem, ttl_s=600),
+            refund_limit_minor=50_000,
+        )

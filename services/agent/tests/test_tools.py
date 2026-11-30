@@ -1,44 +1,16 @@
 import uuid
+from contextlib import nullcontext
 from typing import Any
 
 import psycopg
 import pytest
-from fakes import FakeBalaio, FakeKnowledge, FakeVintem, payment
+from fakes import World, payment
 
-from prosa_agent.actions import ActionStore
-from prosa_agent.clients import BalaioClient, KnowledgeClient, VintemClient
 from prosa_agent.conversations import ConversationStore
 from prosa_agent.money import format_brl
-from prosa_agent.tools import Toolbox
 
 ORDER = "00000000-0000-4000-a000-0000000000a1"
 ATTEMPT = "00000000-0000-4000-a000-0000000000b1"
-
-
-class World:
-    def __init__(self) -> None:
-        self.vintem = FakeVintem()
-        self.balaio = FakeBalaio()
-        self.knowledge = FakeKnowledge(
-            hits=[
-                {
-                    "source": "vintem",
-                    "path": "adr/0007-webhooks.md",
-                    "title": "Webhooks",
-                    "heading": "Webhooks > Decision",
-                    "text": "x" * 3000,
-                    "score": 0.03,
-                }
-            ]
-        )
-        vintem = VintemClient("http://vintem", self.vintem.api_key, 5, transport=self.vintem.transport())
-        self.toolbox = Toolbox(
-            vintem=vintem,
-            balaio=BalaioClient("http://orders", "http://shipping", 5, transport=self.balaio.transport()),
-            knowledge=KnowledgeClient("http://knowledge", 5, transport=self.knowledge.transport()),
-            actions=ActionStore(vintem, ttl_s=600),
-            refund_limit_minor=50_000,
-        )
 
 
 @pytest.fixture
@@ -54,7 +26,7 @@ def conversation(conn: psycopg.Connection) -> uuid.UUID:
 
 
 def run(world: World, conn: psycopg.Connection, cid: uuid.UUID, name: str, **args: Any) -> Any:
-    return world.toolbox.run(conn, cid, name, args)
+    return world.toolbox.run(lambda: nullcontext(conn), cid, name, args)
 
 
 def test_format_brl() -> None:

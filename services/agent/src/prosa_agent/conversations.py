@@ -40,7 +40,7 @@ class ConversationStore:
         )
         conn.execute(
             "INSERT INTO agent.messages (conversation_id, role, content, tool_calls, tool_call_id, tool_name,"
-            " native) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            " is_error, native) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 conversation_id,
                 message.role,
@@ -48,6 +48,7 @@ class ConversationStore:
                 tool_calls,
                 message.tool_call_id,
                 message.tool_name,
+                message.is_error,
                 Jsonb(message.native) if message.native is not None else None,
             ),
         )
@@ -55,13 +56,13 @@ class ConversationStore:
     def history(self, conn: psycopg.Connection, conversation_id: uuid.UUID) -> list[ChatMessage]:
         """The messages to send the model. Events are told to the model as part of the next user message."""
         rows = conn.execute(
-            "SELECT role, content, tool_calls, tool_call_id, tool_name, native FROM agent.messages"
+            "SELECT role, content, tool_calls, tool_call_id, tool_name, is_error, native FROM agent.messages"
             " WHERE conversation_id = %s ORDER BY id",
             (conversation_id,),
         ).fetchall()
         messages: list[ChatMessage] = []
         pending_events: list[str] = []
-        for role, content, tool_calls, tool_call_id, tool_name, native in rows:
+        for role, content, tool_calls, tool_call_id, tool_name, is_error, native in rows:
             if role == "event":
                 pending_events.append(content)
                 continue
@@ -75,7 +76,7 @@ class ConversationStore:
                     tool_calls=[ToolCall(c["id"], c["name"], c["arguments"]) for c in tool_calls or []],
                     tool_call_id=tool_call_id,
                     tool_name=tool_name,
-                    is_error=False,
+                    is_error=is_error,
                     native=native,
                 )
             )
