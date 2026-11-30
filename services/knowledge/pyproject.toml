@@ -33,6 +33,8 @@ packages = ["src/prosa_knowledge"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["ollama: needs a running Ollama with the embedding model pulled"]
+# Starlette's TestClient nags about its own httpx backend; nothing in this repo can act on it.
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]
 
 [tool.ruff]
 line-length = 110

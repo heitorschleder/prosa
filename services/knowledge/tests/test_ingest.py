@@ -85,7 +85,7 @@ def test_model_change_reembeds(conn: psycopg.Connection) -> None:
 
 def test_embedder_failure_keeps_committed_docs(conn: psycopg.Connection) -> None:
     with pytest.raises(EmbeddingUnavailable):
-        ingest(conn, HashingEmbedder(fail_on_call=2), DOCS)
+        ingest(conn, HashingEmbedder(fail_from_call=2), DOCS)
     assert {p for _, _, p, _ in _chunks(conn)} == {"README.md"}
     # The advisory lock was released: a later run on the same connection completes.
     assert ingest(conn, HashingEmbedder(), DOCS).added == 1

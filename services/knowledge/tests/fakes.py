@@ -14,20 +14,20 @@ from prosa_knowledge.embeddings import EmbeddingUnavailable
 class HashingEmbedder:
     """Deterministic bag-of-words vectors: texts sharing words point the same way."""
 
-    def __init__(self, model: str = "hashing-test", fail_on_call: int | None = None) -> None:
+    def __init__(self, model: str = "hashing-test", fail_from_call: int | None = None) -> None:
         self.model = model
         self.calls = 0
-        self._fail_on_call = fail_on_call
+        self._fail_from_call = fail_from_call
 
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         self.calls += 1
-        if self._fail_on_call is not None and self.calls == self._fail_on_call:
+        if self._fail_from_call is not None and self.calls >= self._fail_from_call:
             raise EmbeddingUnavailable("embedding service down (test)")
         return [_vector(t) for t in texts]
 
     def embed_query(self, text: str) -> list[float]:
         self.calls += 1
-        if self._fail_on_call is not None and self.calls >= self._fail_on_call:
+        if self._fail_from_call is not None and self.calls >= self._fail_from_call:
             raise EmbeddingUnavailable("embedding service down (test)")
         return _vector(text)
 
