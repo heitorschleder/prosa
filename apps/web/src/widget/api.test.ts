@@ -55,4 +55,21 @@ describe("WidgetApi", () => {
     const error = await new WidgetApi("", localStorage, fetchFn).send("hi").catch((e: unknown) => e);
     expect(error).toMatchObject({ code: "network" });
   });
+
+  it("creates one conversation when two requests start before it exists", async () => {
+    let created = 0;
+    const fetchFn = vi.fn<typeof fetch>(async (input) => {
+      if (String(input) === "/widget/api/conversations") {
+        created += 1;
+        await new Promise((r) => setTimeout(r, 10));
+        return json(201, { ...snapshot, id: `c${created}`, token: `t${created}` });
+      }
+      return json(200, { ...snapshot, status: "waiting" });
+    });
+    const api = new WidgetApi("", localStorage, fetchFn);
+    await Promise.all([api.handoff(), api.handoff()]);
+    expect(created).toBe(1);
+    const urls = fetchFn.mock.calls.map((c) => String(c[0]));
+    expect(urls.filter((u) => u === "/widget/api/conversations/c1/handoff")).toHaveLength(2);
+  });
 });

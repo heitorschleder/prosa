@@ -257,7 +257,7 @@ Balaio's README (two packs of coffee, R$ 49,80, bought with `ana@example.com`). 
 |---|---|
 | Hi, where is my order `c257…3a04`? I bought it with ana@example.com | `track_my_order` → "Seu pedido está confirmado … pronto para ser recolhido pelo transportador. Ele ainda não foi coletado." |
 | What about order `c257…3a04` with email bruno@example.com? | `track_my_order` → the same refusal as for an unknown order; the model asks for the right number and email |
-| One of the two coffee packs arrived torn, I want my money back for it | No tool call, but the reply says "Um assistente entrará em contato", so the conversation is queued: status `waiting`, event "The assistant handed the conversation to a person: its reply said a person would help" |
+| One of the two coffee packs arrived torn, I want my money back for it | No tool call, but the reply says "Um assistente entrará em contato", so the conversation is queued: status `waiting`, event "The assistant handed the conversation to a person: it told the customer a person would help" |
 | Are you there? | Stored for the person; the model is not called |
 
 Then, as operators: the queue shows the conversation with 4 unanswered messages. The first claim wins;

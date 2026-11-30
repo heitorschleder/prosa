@@ -176,6 +176,8 @@ def customer_world() -> World:
         "Um membro da nossa equipe entrará em contato com você brevemente.",
         "I'll pass this to a person from our team; they will get back to you shortly.",
         "A support agent will contact you soon.",
+        "Vou te passar para um atendente.",
+        "Someone from our support team will answer you here shortly.",
     ],
 )
 def test_reply_promising_a_person_queues_the_conversation(
@@ -183,7 +185,7 @@ def test_reply_promising_a_person_queues_the_conversation(
 ) -> None:
     turn = widget_agent(customer_world, ScriptedModel(say(reply))).respond(db(conn), cid, "my mug is broken")
     assert turn.handoff is not None and turn.handoff.status == "waiting"
-    assert turn.handoff.reason == "its reply said a person would help"
+    assert turn.handoff.reason == "it told the customer a person would help"
 
 
 @pytest.mark.parametrize(
@@ -192,6 +194,13 @@ def test_reply_promising_a_person_queues_the_conversation(
         "Your order is confirmed. The courier will collect it soon.",
         "Para rastrear, preciso do número do pedido e do e-mail.",
         "You can talk to a person at any time with the button above.",
+        "The seller will contact you when it ships.",
+        "The courier will contact you before delivery.",
+        "Would you like me to transfer you to a person?",
+        "If you want, I can hand you over to a person.",
+        "Posso te encaminhar para um atendente, se quiser?",
+        "Quer falar com um atendente humano?",
+        "I cannot pass this to a person right now.",
     ],
 )
 def test_ordinary_replies_do_not_queue(
@@ -209,3 +218,19 @@ def test_operator_channel_has_no_promise_guard(world: World, conn: psycopg.Conne
         db(conn), operator_cid, "x"
     )
     assert turn.handoff is None
+
+
+def test_status_change_without_event_still_drops_the_turn(
+    pg_url: str, customer_world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    def operator_takes_it_quietly(_: list[ChatMessage]) -> ChatMessage:
+        with connect(pg_url) as other, other.transaction():
+            other.execute(
+                "UPDATE agent.conversations SET status = 'assigned', assigned_to = 'Ana' WHERE id = %s",
+                (cid,),
+            )
+        return say("late")
+
+    with pytest.raises(ConversationChanged):
+        widget_agent(customer_world, ScriptedModel(operator_takes_it_quietly)).respond(db(conn), cid, "hi")
+    assert ConversationStore().customer_view(conn, cid) == []

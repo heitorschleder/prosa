@@ -137,7 +137,13 @@ class Agent:
             handoff_reason = PROMISE_REASON
         with db() as conn, conn.transaction():
             # Locks the conversation row: turns, handoffs and operator decisions on it go one at a time.
-            if self._store.last_message_id(conn, conversation_id, lock=True) != seen_up_to:
+            # A changed status or a new message since the turn started drops the turn.
+            current = self._store.state(conn, conversation_id, self._channel, lock=True)
+            if (
+                current is None
+                or current.status != "bot"
+                or self._store.last_message_id(conn, conversation_id) != seen_up_to
+            ):
                 raise ConversationChanged(
                     f"conversation {conversation_id} changed while this message was being answered;"
                     " send it again"

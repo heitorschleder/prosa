@@ -65,6 +65,12 @@ function start(root: HTMLElement): void {
         set({ pending: false, error: e instanceof WidgetError && e.code === "conversation-closed" ? null : message(e) });
         if (e instanceof WidgetError && (e.code === "conversation-changed" || e.code === "conversation-closed")) {
           await refresh();
+          if (e.code === "conversation-changed" && (state.status === "waiting" || state.status === "assigned")) {
+            set({
+              error:
+                "A person was asked to join, so the assistant did not answer that message. Send it again for them.",
+            });
+          }
         }
       }
     },

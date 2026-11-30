@@ -85,11 +85,19 @@ export class WidgetApi {
     }
   }
 
-  /** Conversations are created on the first message, not on page view. */
+  private creating: Promise<void> | null = null;
+
+  /** Conversations are created on the first message, not on page view; concurrent callers share one. */
   private async ensure(): Promise<void> {
     if (this.stored()) return;
-    const created = await this.request<Snapshot & { token: string }>("POST", "/widget/api/conversations");
-    this.storage.setItem(STORAGE_KEY, JSON.stringify({ id: created.id, token: created.token }));
+    this.creating ??= this.request<Snapshot & { token: string }>("POST", "/widget/api/conversations")
+      .then((created) => {
+        this.storage.setItem(STORAGE_KEY, JSON.stringify({ id: created.id, token: created.token }));
+      })
+      .finally(() => {
+        this.creating = null;
+      });
+    return this.creating;
   }
 
   private call(method: string, suffix: string, body?: unknown): Promise<Snapshot> {

@@ -17,7 +17,9 @@ test("asking for a person while the assistant answers wins, and the late answer 
   await expect(chat.getByText("The assistant is answering…")).toBeVisible();
   await chat.getByRole("button", { name: "Talk to a person" }).click();
   await expect(chat.getByText("Waiting for a person. You can keep writing; they will see it.")).toBeVisible();
-  await expect(chat.getByRole("alert")).toContainText("your message was not sent");
+  await expect(chat.getByRole("alert")).toContainText(
+    "A person was asked to join, so the assistant did not answer that message. Send it again for them.",
+  );
   await expect(chat.getByRole("textbox", { name: "Message" })).toHaveValue("this one is slow");
   await page.waitForTimeout(1000);
   await expect(chat.getByText("Here is a late answer.")).toHaveCount(0);

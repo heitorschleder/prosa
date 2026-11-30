@@ -39,7 +39,7 @@ HANDOFF_REASON_CHARS = 300
 NO_MATCH = (
     "No order with that number and email. Ask the customer to check both; they are in the order confirmation."
 )
-TOO_MANY = "Too many failed lookups in this conversation. Offer to hand the customer to a person."
+TOO_MANY = "Too many failed lookups in this conversation. Call handoff_to_human so a person can help."
 
 # Balaio's shipment states (ADR 0009 there), in words a 7B model will not misread: "READY_FOR_PICKUP"
 # alone reads like "come and collect it".
@@ -78,32 +78,39 @@ SPECS = [
 ]
 
 
-PROMISE_REASON = "its reply said a person would help"
+PROMISE_REASON = "it told the customer a person would help"
 
 # A small model sometimes tells the buyer that a person will help without calling handoff_to_human,
-# which leaves them waiting for no one. A reply that reads like that promise queues the conversation
-# anyway (see Agent.respond). False positives cost an operator a look; false negatives cost a buyer
-# who waits for nobody, so the patterns lean towards matching. English and Portuguese only.
+# which leaves them waiting for no one. A reply that makes that promise queues the conversation anyway
+# (see Agent.respond). Each sentence is checked on its own; only statements count (no questions, offers
+# or negations), and the subject must be support ("someone from our team will", "vou te passar"), so
+# "the courier will contact you" does not end the bot's part. English and Portuguese only.
+_SUPPORT = (
+    r"(person|human|support agent|agent|team member|specialist|member of (our|the) (support )?team"
+    r"|someone (from|on) (our|the) (support )?team|pessoa|atendente|assistente|especialista"
+    r"|membro da (nossa )?equipe|algu[eé]m d[ao] (nossa )?(equipe|suporte))"
+)
 _PROMISES = re.compile(
     "|".join(
         [
-            r"\b(will|'ll|is going to) (contact|get back to|reach out to|answer|reply to) you",
-            r"\b(a|an|our) (person|human|support agent|agent|team member|specialist)s? (will|is going to)",
-            r"\b(pass|hand|transfer|forward|escalat)\w* .{0,40}\bto (a|an|our)"
-            r" (person|human|agent|team|specialist)",
-            r"\bentrar(á|a|ão|ao) em contato",
-            r"\b(assistente|atendente|suporte|agente) humano",
-            r"\bencaminh\w* .{0,60}(pessoa|humano|atendente|equipe|especialista)",
-            r"\b(pessoa|atendente|membro da (nossa )?equipe|especialista)s?"
-            r" (vai|irá|ira|vão|irão) (responder|atender|ajudar)",
+            rf"\b{_SUPPORT}s?\b.{{0,40}}\b(will|'ll|is going to|entrar(á|a|ão|ao) em contato|vai|irá|ira"
+            r"|vão|irão|ser[áa] contatad)",
+            r"\bI('ll| will| have|'ve| am going to)\b.{0,20}"
+            r"\b(pass|hand|transfer|forward|escalat|connect)\w*",
+            r"\b(vou|irei|estou)\b.{0,20}\b(encaminh|pass|transfer|conect)\w*",
         ]
     ),
+    re.IGNORECASE,
+)
+_NOT_A_PROMISE = re.compile(
+    r"\?\s*$|^\s*(if|se)\b|would you like|do you want|se quiser|\b(not|cannot|can't|won't|não|nao|nunca)\b",
     re.IGNORECASE,
 )
 
 
 def promises_a_person(text: str) -> bool:
-    return _PROMISES.search(text) is not None
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", text)
+    return any(_PROMISES.search(s) and not _NOT_A_PROMISE.search(s) for s in sentences)
 
 
 class CustomerToolbox:
@@ -139,7 +146,7 @@ class CustomerToolbox:
         except ToolInputError as e:
             return error_result(str(e))
         except DownstreamUnavailable as e:
-            return error_result(f"{e}. Tell the customer to try again in a moment, or offer a person.")
+            return error_result(f"{e}. Tell the customer to try again in a moment.")
         except DownstreamError as e:
             return error_result(str(e))
         except (KeyError, TypeError, ValueError) as e:

@@ -28,6 +28,8 @@ The second option.
   refund tool to misuse, whatever the model is told.
 - **An order is shown only to someone who knows its number and the checkout email.** A wrong email and
   an unknown order give the same answer, and a conversation stops looking orders up after 5 failures.
+  That limit is per conversation, not per buyer: a new conversation starts again, so guessing at scale
+  is for the edge rate limiter below.
   The view leaves out the buyer's name and email, the street address, payment ids, the Pix code and the
   courier's live position.
 - **Visitor tokens:** `POST /widget/api/conversations` returns 32 random bytes (URL-safe); the database
@@ -44,7 +46,10 @@ The second option.
 - **A reply that promises a person queues the conversation.** In the live run, `qwen2.5:7b` told a
   buyer "um assistente entrará em contato" without calling `handoff_to_human`, which would leave them
   waiting for no one. A reply in English or Portuguese that reads like that promise
-  (`promises_a_person`) hands the conversation over anyway.
+  (`promises_a_person`) hands the conversation over anyway. Each sentence is checked on its own, and
+  only statements with support as the subject count: "someone from our team will answer you" and "vou
+  te passar para um atendente" do, but "the courier will contact you", offers ("would you like me to
+  transfer you?") and negations do not.
 
 ## Consequences
 
