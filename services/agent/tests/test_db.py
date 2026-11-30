@@ -18,7 +18,7 @@ def _fresh_database(pg_url: str) -> str:
 def test_migrate_creates_schema_once(pg_url: str) -> None:
     url = _fresh_database(pg_url)
     with connect(url) as conn:
-        assert migrate(conn) == ["0001_conversations_and_actions"]
+        assert migrate(conn) == ["0001_conversations_and_actions", "0002_widget_channel_and_handoff"]
         assert migrate(conn) == []
         tables = {
             row[0]
@@ -49,7 +49,10 @@ def test_concurrent_migrate(pg_url: str) -> None:
     for t in threads:
         t.join()
     assert errors == []
-    assert sorted(results, key=len) == [[], ["0001_conversations_and_actions"]]
+    assert sorted(results, key=len) == [
+        [],
+        ["0001_conversations_and_actions", "0002_widget_channel_and_handoff"],
+    ]
 
 
 def test_one_pending_refund_per_payment(conn: psycopg.Connection) -> None:
