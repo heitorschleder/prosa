@@ -1,0 +1,38 @@
+{"id": "r01", "query": "how many times does Vintém try to deliver a webhook before giving up", "relevant": ["vintem/adr/0007-webhooks.md", "vintem/README.md"], "tags": ["paraphrase"]}
+{"id": "r02", "query": "how can a merchant check that a webhook really came from Vintém", "relevant": ["vintem/adr/0007-webhooks.md", "vintem/README.md"], "tags": ["paraphrase"]}
+{"id": "r03", "query": "webhook-signature header format", "relevant": ["vintem/adr/0007-webhooks.md", "vintem/README.md"], "tags": ["identifier"]}
+{"id": "r04", "query": "what does 409 idempotency-conflict mean", "relevant": ["vintem/adr/0003-idempotent-journal-entries.md", "vintem/adr/0004-payments-service-and-ledger-operations.md", "vintem/README.md"], "tags": ["identifier"]}
+{"id": "r05", "query": "a client sent the same request twice because of a timeout, will it be charged twice", "relevant": ["vintem/adr/0003-idempotent-journal-entries.md", "vintem/adr/0004-payments-service-and-ledger-operations.md"], "tags": ["paraphrase"]}
+{"id": "r06", "query": "why was a card payment declined with risk_declined", "relevant": ["vintem/adr/0008-antifraud-rules.md", "vintem/README.md"], "tags": ["identifier"]}
+{"id": "r07", "query": "which fraud checks run on card payments and how many points each one adds", "relevant": ["vintem/adr/0008-antifraud-rules.md", "vintem/README.md"], "tags": ["howto"]}
+{"id": "r08", "query": "is Pix checked by the antifraud rules", "relevant": ["vintem/adr/0008-antifraud-rules.md"], "tags": ["paraphrase"]}
+{"id": "r09", "query": "what happens to a refund when the ledger is down", "relevant": ["vintem/adr/0004-payments-service-and-ledger-operations.md", "vintem/README.md"], "tags": ["paraphrase"]}
+{"id": "r10", "query": "ledger-unavailable 503 Retry-After", "relevant": ["vintem/adr/0004-payments-service-and-ledger-operations.md", "vintem/README.md"], "tags": ["identifier"]}
+{"id": "r11", "query": "how are payment events published to Kafka without losing any", "relevant": ["vintem/adr/0005-transactional-outbox.md", "vintem/README.md"], "tags": ["paraphrase"]}
+{"id": "r12", "query": "can an account balance go negative when two transfers run at the same time", "relevant": ["vintem/adr/0002-materialized-balances-and-row-locking.md"], "tags": ["paraphrase"]}
+{"id": "r13", "query": "how do I create a new merchant and get its API key", "relevant": ["vintem/adr/0006-merchants-and-api-keys.md", "vintem/README.md"], "tags": ["howto"]}
+{"id": "r14", "query": "why does reading another merchant's payment return payment-not-found instead of 403", "relevant": ["vintem/adr/0006-merchants-and-api-keys.md", "vintem/README.md"], "tags": ["identifier"]}
+{"id": "r15", "query": "the wallet app says too-many-attempts after wrong passwords, how long until I can sign in", "relevant": ["vintem/adr/0011-wallet-service-and-holder-sessions.md", "vintem/README.md"], "tags": ["identifier"]}
+{"id": "r16", "query": "how long does a digital account session token last", "relevant": ["vintem/adr/0011-wallet-service-and-holder-sessions.md", "vintem/README.md"], "tags": ["paraphrase"]}
+{"id": "r17", "query": "where can I see traces and latency dashboards for the payments service", "relevant": ["vintem/adr/0009-observability.md", "vintem/README.md"], "tags": ["howto"]}
+{"id": "r18", "query": "load test results requests per second", "relevant": ["vintem/README.md"], "tags": ["howto"]}
+{"id": "r19", "query": "how does the merchant dashboard keep the API key away from the browser", "relevant": ["vintem/adr/0010-merchant-dashboard.md", "vintem/README.md"], "tags": ["paraphrase"]}
+{"id": "r20", "query": "how to send a Pix transfer from the digital account", "relevant": ["vintem/adr/0011-wallet-service-and-holder-sessions.md", "vintem/README.md"], "tags": ["howto"]}
+{"id": "r21", "query": "what happens when two shoppers buy the last unit at the same time", "relevant": ["balaio/adr/0005-order-saga.md", "balaio/adr/0007-inventory-stays-in-orders.md", "balaio/README.md"], "tags": ["paraphrase"]}
+{"id": "r22", "query": "the payment provider was down during checkout, what happens to the order", "relevant": ["balaio/adr/0005-order-saga.md", "balaio/README.md"], "tags": ["paraphrase"]}
+{"id": "r23", "query": "what happens to an order whose Pix charge is never paid", "relevant": ["balaio/adr/0005-order-saga.md", "balaio/README.md"], "tags": ["paraphrase"]}
+{"id": "r24", "query": "412 version-mismatch If-Match when editing a product", "relevant": ["balaio/adr/0002-sellers-products-and-optimistic-locking.md", "balaio/README.md"], "tags": ["identifier"]}
+{"id": "r25", "query": "a seller created the same product twice, duplicate-sku", "relevant": ["balaio/adr/0002-sellers-products-and-optimistic-locking.md", "balaio/README.md"], "tags": ["identifier"]}
+{"id": "r26", "query": "why does a new product take a moment to show up in search", "relevant": ["balaio/adr/0003-search-projection.md", "balaio/README.md"], "tags": ["paraphrase"]}
+{"id": "r27", "query": "how do I write off damaged stock for a product", "relevant": ["balaio/adr/0007-inventory-stays-in-orders.md", "balaio/README.md"], "tags": ["howto"]}
+{"id": "r28", "query": "two couriers tried to take the same package, shipment-taken", "relevant": ["balaio/adr/0009-shipments-and-live-tracking.md", "balaio/README.md"], "tags": ["identifier"]}
+{"id": "r29", "query": "what do the delivery statuses of a package mean, from ready for pickup to delivered", "relevant": ["balaio/adr/0009-shipments-and-live-tracking.md", "balaio/README.md"], "tags": ["howto"]}
+{"id": "r30", "query": "what does the courier app do when it loses signal while sending GPS positions", "relevant": ["balaio/adr/0010-courier-app.md", "balaio/README.md"], "tags": ["paraphrase"]}
+{"id": "r31", "query": "how does the shipping service learn that an order was confirmed", "relevant": ["balaio/adr/0008-order-events-over-kafka.md", "balaio/README.md"], "tags": ["paraphrase"]}
+{"id": "r32", "query": "can a buyer be charged twice for one order if they click pay twice", "relevant": ["balaio/adr/0005-order-saga.md", "balaio/adr/0006-web-app.md"], "tags": ["paraphrase"]}
+{"id": "r33", "query": "como o webhook é assinado e quantas vezes é reenviado", "relevant": ["vintem/adr/0007-webhooks.md", "vintem/README.md"], "tags": ["portuguese"]}
+{"id": "r34", "query": "por que o pagamento com cartão foi recusado pelo antifraude", "relevant": ["vintem/adr/0008-antifraud-rules.md", "vintem/README.md"], "tags": ["portuguese"]}
+{"id": "r35", "query": "o que acontece com o pedido se o Pix não for pago", "relevant": ["balaio/adr/0005-order-saga.md", "balaio/README.md"], "tags": ["portuguese"]}
+{"id": "r36", "query": "dois entregadores podem pegar o mesmo pacote?", "relevant": ["balaio/adr/0009-shipments-and-live-tracking.md", "balaio/README.md"], "tags": ["portuguese"]}
+{"id": "r37", "query": "quanto tempo a conta fica bloqueada depois de errar a senha", "relevant": ["vintem/adr/0011-wallet-service-and-holder-sessions.md", "vintem/README.md"], "tags": ["portuguese"]}
+{"id": "r38", "query": "estoque negativo quando dois clientes compram ao mesmo tempo", "relevant": ["balaio/adr/0005-order-saga.md", "balaio/adr/0007-inventory-stays-in-orders.md", "balaio/README.md"], "tags": ["portuguese"]}
