@@ -15,6 +15,7 @@ from typing import Any, Protocol
 from prosa_agent import handoffs
 from prosa_agent.actions import Action, load_action
 from prosa_agent.conversations import ConversationStore
+from prosa_agent.customer_tools import PROMISE_REASON, promises_a_person
 from prosa_agent.db import ConnectionFactory
 from prosa_agent.handoffs import Handoff
 from prosa_agent.llm import ChatMessage, ChatModel, ToolSpec
@@ -132,6 +133,8 @@ class Agent:
         if reply is None:
             reply = ChatMessage(role="assistant", content=LIMIT_REPLY)
             new.append(reply)
+        if self._channel == "widget" and handoff_reason is None and promises_a_person(reply.content):
+            handoff_reason = PROMISE_REASON
         with db() as conn, conn.transaction():
             # Locks the conversation row: turns, handoffs and operator decisions on it go one at a time.
             if self._store.last_message_id(conn, conversation_id, lock=True) != seen_up_to:

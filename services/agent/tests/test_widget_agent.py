@@ -167,3 +167,45 @@ def customer_world() -> World:
     w = World()
     add_buyer_order(w, ORDER)
     return w
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Vou encaminhar sua solicitação para um assistente humano. Um especialista entrará em contato.",
+        "Um membro da nossa equipe entrará em contato com você brevemente.",
+        "I'll pass this to a person from our team; they will get back to you shortly.",
+        "A support agent will contact you soon.",
+    ],
+)
+def test_reply_promising_a_person_queues_the_conversation(
+    customer_world: World, conn: psycopg.Connection, cid: uuid.UUID, reply: str
+) -> None:
+    turn = widget_agent(customer_world, ScriptedModel(say(reply))).respond(db(conn), cid, "my mug is broken")
+    assert turn.handoff is not None and turn.handoff.status == "waiting"
+    assert turn.handoff.reason == "its reply said a person would help"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Your order is confirmed. The courier will collect it soon.",
+        "Para rastrear, preciso do número do pedido e do e-mail.",
+        "You can talk to a person at any time with the button above.",
+    ],
+)
+def test_ordinary_replies_do_not_queue(
+    customer_world: World, conn: psycopg.Connection, cid: uuid.UUID, reply: str
+) -> None:
+    turn = widget_agent(customer_world, ScriptedModel(say(reply))).respond(db(conn), cid, "hi")
+    assert turn.handoff is None
+
+
+def test_operator_channel_has_no_promise_guard(world: World, conn: psycopg.Connection) -> None:
+    operator_cid = ConversationStore().create(conn)
+    conn.commit()
+    model = ScriptedModel(say("A person from our team will contact you."))
+    turn = Agent(model, world.toolbox, ConversationStore(), max_tool_rounds=6).respond(
+        db(conn), operator_cid, "x"
+    )
+    assert turn.handoff is None

@@ -117,3 +117,17 @@ def test_balaio_unavailable_is_tool_error(world: World, conn: psycopg.Connection
     assert "unavailable" in result.content["error"]
     row = conn.execute("SELECT failed_lookups FROM agent.conversations WHERE id = %s", (cid,)).fetchone()
     assert row == (0,)
+
+
+def test_shipment_status_is_explained_for_the_model(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    world.balaio.tracking["BL9"]["status"] = "READY_FOR_PICKUP"
+    result = run(world, conn, cid, "track_my_order", order_id=ORDER, email="ana.souza@example.com")
+    shipment = result.content["shipments"][0]
+    assert shipment["statusMeaning"] == (
+        "Packed by the seller and waiting for a courier to collect it. The customer does not pick it up."
+    )
+    world.balaio.tracking["BL9"]["status"] = "SOMETHING_NEW"
+    result = run(world, conn, cid, "track_my_order", order_id=ORDER, email="ana.souza@example.com")
+    assert "statusMeaning" not in result.content["shipments"][0]

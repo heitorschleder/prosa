@@ -8,6 +8,7 @@ keeps guessing is cut off.
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any
 
@@ -40,6 +41,17 @@ NO_MATCH = (
 )
 TOO_MANY = "Too many failed lookups in this conversation. Offer to hand the customer to a person."
 
+# Balaio's shipment states (ADR 0009 there), in words a 7B model will not misread: "READY_FOR_PICKUP"
+# alone reads like "come and collect it".
+SHIPMENT_STATUS_MEANING = {
+    "READY_FOR_PICKUP": "Packed by the seller and waiting for a courier to collect it."
+    " The customer does not pick it up.",
+    "ASSIGNED": "A courier accepted the delivery and is on the way to the seller to collect it.",
+    "PICKED_UP": "The courier collected the package and is taking it to the customer.",
+    "DELIVERED": "Delivered to the customer's address.",
+    "DELIVERY_FAILED": "The courier could not deliver it. A person from support should help.",
+}
+
 SPECS = [
     SEARCH_DOCS,
     ToolSpec(
@@ -64,6 +76,34 @@ SPECS = [
         ),
     ),
 ]
+
+
+PROMISE_REASON = "its reply said a person would help"
+
+# A small model sometimes tells the buyer that a person will help without calling handoff_to_human,
+# which leaves them waiting for no one. A reply that reads like that promise queues the conversation
+# anyway (see Agent.respond). False positives cost an operator a look; false negatives cost a buyer
+# who waits for nobody, so the patterns lean towards matching. English and Portuguese only.
+_PROMISES = re.compile(
+    "|".join(
+        [
+            r"\b(will|'ll|is going to) (contact|get back to|reach out to|answer|reply to) you",
+            r"\b(a|an|our) (person|human|support agent|agent|team member|specialist)s? (will|is going to)",
+            r"\b(pass|hand|transfer|forward|escalat)\w* .{0,40}\bto (a|an|our)"
+            r" (person|human|agent|team|specialist)",
+            r"\bentrar(á|a|ão|ao) em contato",
+            r"\b(assistente|atendente|suporte|agente) humano",
+            r"\bencaminh\w* .{0,60}(pessoa|humano|atendente|equipe|especialista)",
+            r"\b(pessoa|atendente|membro da (nossa )?equipe|especialista)s?"
+            r" (vai|irá|ira|vão|irão) (responder|atender|ajudar)",
+        ]
+    ),
+    re.IGNORECASE,
+)
+
+
+def promises_a_person(text: str) -> bool:
+    return _PROMISES.search(text) is not None
 
 
 class CustomerToolbox:
@@ -135,16 +175,17 @@ class CustomerToolbox:
         shipments = []
         for s in self._balaio.order_shipments(order["id"]):
             view = self._balaio.tracking(s["trackingCode"])
-            shipments.append(
-                {
-                    "trackingCode": view["trackingCode"],
-                    "sellerName": view.get("sellerName"),
-                    "status": view["status"],
-                    "destination": view.get("destination"),
-                    "timeline": view.get("timeline", [])[-TIMELINE_EVENTS:],
-                    "updatedAt": view.get("updatedAt"),
-                }
-            )
+            shipment: dict[str, Any] = {
+                "trackingCode": view["trackingCode"],
+                "sellerName": view.get("sellerName"),
+                "status": view["status"],
+                "destination": view.get("destination"),
+                "timeline": view.get("timeline", [])[-TIMELINE_EVENTS:],
+                "updatedAt": view.get("updatedAt"),
+            }
+            if view["status"] in SHIPMENT_STATUS_MEANING:
+                shipment["statusMeaning"] = SHIPMENT_STATUS_MEANING[view["status"]]
+            shipments.append(shipment)
         payment = order.get("payment")
         content: dict[str, Any] = {
             "orderId": order["id"],
