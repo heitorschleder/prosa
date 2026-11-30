@@ -1,6 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,10 +26,16 @@ export async function saveGif(page: Page, name: string, width: number, fps = 10)
   const video = page.video();
   if (!video) throw new Error("No video for this page: open it with recordingPage()");
   await page.context().close();
-  const webm = join(mkdtempSync(join(tmpdir(), "prosa-demo-")), `${name}.webm`);
+  const work = mkdtempSync(join(tmpdir(), "prosa-demo-"));
+  const webm = join(work, `${name}.webm`);
   await video.saveAs(webm);
+  await video.delete();
   const gif = join(repoRoot, "docs", "images", `${name}.gif`);
-  execFileSync("bash", [join(repoRoot, "scripts", "demo-gif.sh"), webm, gif, String(width), String(fps)], { stdio: "inherit" });
+  try {
+    execFileSync("bash", [join(repoRoot, "scripts", "demo-gif.sh"), webm, gif, String(width), String(fps)], { stdio: "inherit" });
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
   return gif;
 }
 

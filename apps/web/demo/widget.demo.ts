@@ -30,27 +30,32 @@ test("records a buyer tracking an order and asking for a person", async ({ brows
   await expect(answers).toHaveCount(1, { timeout: 90_000 });
   await hold(page, 4000);
 
-  await chat.getByRole("button", { name: "Talk to a person" }).click();
-  await expect(chat.getByText("Waiting for a person. You can keep writing; they will see it.")).toBeVisible();
-  // The frame keeps its conversation in localStorage on the agent's origin.
-  const frame = page.frames().find((f) => f.url().startsWith(`${AGENT_URL}/widget/`));
-  const stored = await frame?.evaluate((key) => localStorage.getItem(key), STORAGE_KEY);
-  if (!stored) throw new Error("the widget frame has no stored conversation");
-  const conversationId = (JSON.parse(stored) as { id: string }).id;
-  await box.pressSequentially("Um dos dois pacotes chegou rasgado.", { delay: 20 });
-  await chat.getByRole("button", { name: "Send" }).click();
-  await hold(page);
+  // A failed run must not leave the handoff in the next run's queue.
+  let conversationId: string | undefined;
+  try {
+    await chat.getByRole("button", { name: "Talk to a person" }).click();
+    await expect(chat.getByText("Waiting for a person. You can keep writing; they will see it.")).toBeVisible();
+    // The frame keeps its conversation in localStorage on the agent's origin.
+    const frame = page.frames().find((f) => f.url().startsWith(`${AGENT_URL}/widget/`));
+    const stored = await frame?.evaluate((key) => localStorage.getItem(key), STORAGE_KEY);
+    if (!stored) throw new Error("the widget frame has no stored conversation");
+    conversationId = (JSON.parse(stored) as { id: string }).id;
+    await box.pressSequentially("Um dos dois pacotes chegou rasgado.", { delay: 20 });
+    await chat.getByRole("button", { name: "Send" }).click();
+    await hold(page);
 
-  // The answer came from the order lookup, not from the model's memory.
-  expect(await toolsCalled(conversationId)).toContain("track_my_order");
+    // The answer came from the order lookup, not from the model's memory.
+    expect(await toolsCalled(conversationId)).toContain("track_my_order");
 
-  // Rita takes it from the console (recorded in demo-console); the buyer sees her within a poll.
-  await rita.claim(conversationId);
-  await expect(chat.getByText("Rita from support is here.")).toBeVisible();
-  await rita.reply(conversationId, "Oi Ana, aqui é a Rita. Vou devolver o valor do pacote rasgado.");
-  await expect(chat.getByText("Rita (support)")).toBeVisible();
-  await hold(page, 3500);
+    // Rita takes it from the console (recorded in demo-console); the buyer sees her within a poll.
+    await rita.claim(conversationId);
+    await expect(chat.getByText("Rita from support is here.")).toBeVisible();
+    await rita.reply(conversationId, "Oi Ana, aqui é a Rita. Vou devolver o valor do pacote rasgado.");
+    await expect(chat.getByText("Rita (support)")).toBeVisible();
+    await hold(page, 3500);
 
-  await saveGif(page, "demo-widget", 960);
-  await closeHandoff(conversationId);
+    await saveGif(page, "demo-widget", 960);
+  } finally {
+    if (conversationId) await closeHandoff(conversationId);
+  }
 });

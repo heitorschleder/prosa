@@ -31,6 +31,7 @@ export async function serviceDown(): Promise<string | null> {
   const checks: [string, string][] = [
     ["Prosa agent", `${AGENT_URL}/health`],
     ["Balaio storefront", STORE_URL],
+    ["Balaio catalog", `${CATALOG_URL}/actuator/health`],
     ["Balaio orders", `${ORDERS_URL}/actuator/health`],
     ["Vintém payments", `${VINTEM_URL}/actuator/health`],
   ];
@@ -152,11 +153,9 @@ export async function clearQueue(): Promise<void> {
   for (const handoff of open) await closeHandoff(handoff.id);
 }
 
-/** Closes a handoff whatever its state, as its holder or as "Demo dispatcher" when nobody has it. */
+/** Closes a handoff whatever its state: a waiting one directly, an assigned one as its holder. */
 export async function closeHandoff(id: string): Promise<void> {
   const { handoff } = await call<{ handoff: { status: Status; assignedTo: string | null } }>("GET", `${AGENT_URL}/handoffs/${id}`, undefined, OPERATOR);
   if (handoff.status === "closed") return;
-  const holder = operator(handoff.assignedTo ?? "Demo dispatcher");
-  if (!handoff.assignedTo) await holder.claim(id);
-  await holder.close(id);
+  await operator(handoff.assignedTo ?? "Demo dispatcher").close(id);
 }
