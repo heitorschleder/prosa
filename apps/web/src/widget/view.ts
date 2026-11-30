@@ -130,9 +130,11 @@ export function mountView(root: HTMLElement, handlers: Handlers): View {
       statusLine.textContent = STATUS_LINE[state.status](state.assignedTo);
       handoff.hidden = !(state.status === "new" || state.status === "bot");
       handoff.disabled = state.pending && state.status === "new";
+      let added = false;
       for (const m of state.messages) {
         if (shown.has(m.id)) continue;
         shown.add(m.id);
+        added = true;
         const item = el("li", { class: `pw-message pw-message--${m.author}` });
         const author = authorLabel(m);
         if (author) {
@@ -148,13 +150,14 @@ export function mountView(root: HTMLElement, handlers: Handlers): View {
         shown.clear();
       }
       empty.hidden = log.children.length > 0;
-      if (log.lastElementChild) body.scrollTop = body.scrollHeight;
       pending.textContent = state.pending && state.status !== "waiting" && state.status !== "assigned"
         ? "The assistant is answering…"
         : "";
       pending.hidden = pending.textContent === "";
       error.textContent = state.error ?? "";
       error.hidden = state.error === null;
+      // Only when something arrived: polls run every 2 s and must not undo the buyer's scrolling.
+      if (added) body.scrollTop = body.scrollHeight;
       send.disabled = state.pending;
       const closed = state.status === "closed";
       form.hidden = closed;
