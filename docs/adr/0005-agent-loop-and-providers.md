@@ -31,7 +31,12 @@ A loop of our own (`agent.py`, about 60 lines) over
   replies are routine), `strict` tool schemas, and the server-side refusal fallback beta.
 - At most `MAX_TOOL_ROUNDS` (6) model calls per turn; past that the reply says so.
 - A turn runs in memory and is written in one transaction at the end. No pool connection waits on
-  the model, and a model failure stores nothing.
+  the model, and a model failure stores nothing. If anything was written to the conversation while
+  the turn ran (another turn, an operator's decision), the turn is dropped with `409` and the operator
+  sends it again: storing it would record a reply to a history the model never saw, and Claude rejects
+  replayed thinking whose earlier conversation changed.
+- Claude refusing the request itself (`4xx`, e.g. a conversation too long) is `502`; Claude or
+  Ollama being unreachable is `503`.
 
 ## Consequences
 

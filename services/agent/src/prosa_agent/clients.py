@@ -53,9 +53,16 @@ class _Http:
             raise DownstreamUnavailable(self.service, _detail(response) or f"HTTP {response.status_code}")
         if response.is_error:
             code, detail = _problem(response)
+            # Not a refusal: the request may still succeed (a request with the same idempotency key is
+            # still running, or the caller is being throttled). Callers must treat it as no answer yet.
+            if response.status_code in (408, 429) or code == "idempotency-in-progress":
+                raise DownstreamUnavailable(self.service, f"{code}: {detail}")
             error = NotFound if response.status_code == 404 else DownstreamError
             raise error(self.service, response.status_code, code, detail)
-        return response.json()
+        try:
+            return response.json()
+        except ValueError as e:
+            raise DownstreamUnavailable(self.service, f"answered {response.status_code} without JSON") from e
 
 
 def _problem(response: httpx.Response) -> tuple[str, str]:

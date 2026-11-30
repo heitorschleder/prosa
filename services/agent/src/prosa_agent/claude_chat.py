@@ -10,7 +10,7 @@ from typing import Any
 
 import anthropic
 
-from prosa_agent.llm import ChatMessage, ModelUnavailable, ToolCall, ToolSpec
+from prosa_agent.llm import ChatMessage, ModelRejected, ModelUnavailable, ToolCall, ToolSpec
 
 MAX_TOKENS = 16_000
 # Support replies and tool choice are routine work; low effort keeps answers short and quick.
@@ -52,7 +52,7 @@ class ClaudeChat:
         except anthropic.APIStatusError as e:
             if e.status_code >= 500:
                 raise ModelUnavailable(f"Claude answered {e.status_code}: {e}") from e
-            raise
+            raise ModelRejected(f"Claude rejected the request ({e.status_code}): {e}") from e
         if response.stop_reason == "refusal":
             return ChatMessage(role="assistant", content="The model declined this request.")
         text = "".join(b.text for b in response.content if b.type == "text")

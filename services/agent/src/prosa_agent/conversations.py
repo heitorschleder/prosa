@@ -32,6 +32,19 @@ class ConversationStore:
             is not None
         )
 
+    def last_message_id(
+        self, conn: psycopg.Connection, conversation_id: uuid.UUID, lock: bool = False
+    ) -> int:
+        """The newest message id (events included), 0 when empty. With `lock`, the conversation row is
+        locked first, so writers of whole turns go one at a time."""
+        if lock:
+            conn.execute("SELECT 1 FROM agent.conversations WHERE id = %s FOR UPDATE", (conversation_id,))
+        row = conn.execute(
+            "SELECT coalesce(max(id), 0) FROM agent.messages WHERE conversation_id = %s", (conversation_id,)
+        ).fetchone()
+        assert row is not None
+        return int(row[0])
+
     def append(self, conn: psycopg.Connection, conversation_id: uuid.UUID, message: ChatMessage) -> None:
         tool_calls = (
             Jsonb([{"id": c.id, "name": c.name, "arguments": c.arguments} for c in message.tool_calls])

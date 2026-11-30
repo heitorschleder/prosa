@@ -10,6 +10,10 @@ class ModelUnavailable(Exception):
     """The chat model could not answer (down, slow, not pulled, rate limited)."""
 
 
+class ModelRejected(Exception):
+    """The chat model refused the request itself (too long, bad configuration). Retrying will not help."""
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     name: str

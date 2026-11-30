@@ -83,7 +83,7 @@ class FakeVintem:
         return len(self._replies)
 
     def transport(self) -> httpx.MockTransport:
-        return httpx.MockTransport(self.handle)
+        return httpx.MockTransport(lambda request: self.handle(request))
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if self.unavailable:
@@ -145,7 +145,7 @@ class FakeBalaio:
         self.unavailable = False
 
     def transport(self) -> httpx.MockTransport:
-        return httpx.MockTransport(self.handle)
+        return httpx.MockTransport(lambda request: self.handle(request))
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if self.unavailable:
@@ -173,7 +173,7 @@ class FakeKnowledge:
         self.unavailable = False
 
     def transport(self) -> httpx.MockTransport:
-        return httpx.MockTransport(self.handle)
+        return httpx.MockTransport(lambda request: self.handle(request))
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if self.unavailable:

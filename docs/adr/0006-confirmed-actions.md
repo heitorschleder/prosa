@@ -35,7 +35,10 @@ The third option.
   committed and the API answers `503` with `Retry-After`. Confirming again resends the same key, so a
   refund that did land is replayed, not repeated. An action that was attempted never expires and
   cannot be rejected; only an untried one expires (after `ACTION_TTL_S`, 10 minutes).
-- Vintém refusing (`422`, `409`) fails the action with Vintém's problem code.
+- Vintém refusing (`422`, `409 invalid-state`, `404`) fails the action with Vintém's problem code.
+  Answers that are not a refusal keep it `PENDING` like an unreachable Vintém: `409
+  idempotency-in-progress` (the first request with this key is still running and may yet refund),
+  `408` and `429`.
 - Every decision (executed, failed, rejected, expired) is written to the conversation and shown to the
   model at the start of the next user message, so it never claims a refund it has not seen happen.
 

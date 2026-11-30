@@ -6,9 +6,9 @@ import psycopg
 import pytest
 from fakes import ScriptedModel, World, call, payment, say
 
-from prosa_agent.agent import LIMIT_REPLY, Agent, ConversationNotFound
-from prosa_agent.conversations import ConversationStore
-from prosa_agent.db import ConnectionFactory
+from prosa_agent.agent import LIMIT_REPLY, Agent, ConversationChanged, ConversationNotFound
+from prosa_agent.conversations import ConversationStore, append_event
+from prosa_agent.db import ConnectionFactory, connect
 from prosa_agent.llm import ChatMessage, ModelUnavailable
 
 
@@ -125,3 +125,17 @@ def test_history_replays_tool_errors(world: World, conn: psycopg.Connection, cid
     agent(world, model).respond(db(conn), cid, "status of nope")
     history = ConversationStore().history(conn, cid)
     assert [m.is_error for m in history if m.role == "tool"] == [True]
+
+
+def test_history_changed_during_the_turn_is_a_conflict(
+    world: World, conn: psycopg.Connection, pg_url: str, cid: uuid.UUID
+) -> None:
+    def operator_acts_meanwhile(_: list[ChatMessage]) -> ChatMessage:
+        with connect(pg_url) as other:
+            append_event(other, cid, "The operator rejected action x.")
+            other.commit()
+        return say("Here you go.")
+
+    with pytest.raises(ConversationChanged):
+        agent(world, ScriptedModel(operator_acts_meanwhile)).respond(db(conn), cid, "hi")
+    assert [m["role"] for m in ConversationStore().transcript(conn, cid)] == ["event"]

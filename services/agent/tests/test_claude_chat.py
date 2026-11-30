@@ -6,7 +6,7 @@ import httpx2
 import pytest
 
 from prosa_agent.claude_chat import ClaudeChat
-from prosa_agent.llm import ChatMessage, ModelUnavailable, ToolCall, ToolSpec
+from prosa_agent.llm import ChatMessage, ModelRejected, ModelUnavailable, ToolCall, ToolSpec
 
 TOOL = ToolSpec(
     "get_payment",
@@ -132,3 +132,14 @@ def test_connection_and_overload_are_unavailable() -> None:
     for _ in range(2):
         with pytest.raises(ModelUnavailable, match="Claude"):
             chat.complete("s", [ChatMessage("user", "x")], [])
+
+
+def test_rejected_request_is_a_model_rejection_not_a_crash() -> None:
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    fake = FakeMessages(
+        anthropic.BadRequestError(
+            "prompt is too long", response=httpx2.Response(400, request=request), body=None
+        )
+    )
+    with pytest.raises(ModelRejected, match="prompt is too long"):
+        ClaudeChat("claude-opus-5-5", client(fake)).complete("s", [ChatMessage("user", "x")], [])

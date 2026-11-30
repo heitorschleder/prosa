@@ -131,8 +131,8 @@ class ActionStore:
             if created is not None:
                 return created
         existing = self.pending_for(conn, payment["id"])
-        if existing is None:  # closed between the insert and the read; the caller may simply retry
-            raise RuntimeError(f"pending action for payment {payment['id']} changed concurrently")
+        if existing is None:  # closed between the insert and the read; the model may simply retry
+            raise ValueError(f"the pending refund for payment {payment['id']} changed meanwhile; try again")
         return existing
 
     def pending_for(self, conn: psycopg.Connection, payment_id: str) -> Action | None:

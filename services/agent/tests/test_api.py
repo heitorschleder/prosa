@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from prosa_agent.api import create_app
 from prosa_agent.config import Settings
-from prosa_agent.llm import ChatMessage, ModelUnavailable
+from prosa_agent.llm import ChatMessage, ModelRejected, ModelUnavailable
 
 AUTH = {"Authorization": "Bearer test-operator"}
 
@@ -153,3 +153,16 @@ def test_validation_and_not_found(h: tuple[Harness, TestClient]) -> None:
     assert client.get(f"/conversations/{missing}", headers=AUTH).status_code == 404
     assert client.post(f"/actions/{missing}/confirm", headers=AUTH).status_code == 404
     assert client.get("/actions/not-a-uuid", headers=AUTH).status_code == 422
+
+
+def test_model_rejection_is_502(h: tuple[Harness, TestClient]) -> None:
+    harness, client = h
+
+    def rejected(_: list[ChatMessage]) -> ChatMessage:
+        raise ModelRejected("Claude rejected the request (400): prompt is too long")
+
+    harness.model.steps.append(rejected)
+    cid = new_conversation(client)
+    response = client.post(f"/conversations/{cid}/messages", json={"text": "hi"}, headers=AUTH)
+    assert response.status_code == 502
+    assert "start a new one" in response.json()["detail"]

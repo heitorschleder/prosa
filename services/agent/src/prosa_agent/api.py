@@ -21,13 +21,13 @@ from psycopg_pool import ConnectionPool, PoolTimeout
 from pydantic import BaseModel, StringConstraints
 
 from prosa_agent.actions import ActionClosed, ActionNotFound, ActionStore, actions_for, load_action
-from prosa_agent.agent import Agent, ConversationNotFound
+from prosa_agent.agent import Agent, ConversationChanged, ConversationNotFound
 from prosa_agent.claude_chat import ClaudeChat
 from prosa_agent.clients import BalaioClient, DownstreamUnavailable, KnowledgeClient, VintemClient
 from prosa_agent.config import Settings
 from prosa_agent.conversations import ConversationStore
 from prosa_agent.db import connect, migrate
-from prosa_agent.llm import ChatModel, ModelUnavailable
+from prosa_agent.llm import ChatModel, ModelRejected, ModelUnavailable
 from prosa_agent.ollama_chat import OllamaChat
 from prosa_agent.tools import Toolbox
 
@@ -106,6 +106,18 @@ def create_app(settings: Settings, model: ChatModel | None = None, toolbox: Tool
     @app.exception_handler(ModelUnavailable)
     async def on_model(_: Request, exc: ModelUnavailable) -> JSONResponse:
         return _problem(503, "Chat model unavailable", str(exc))
+
+    @app.exception_handler(ModelRejected)
+    async def on_model_rejected(_: Request, exc: ModelRejected) -> JSONResponse:
+        return _problem(
+            502,
+            "Chat model rejected the request",
+            f"{exc}. If the conversation is very long, start a new one.",
+        )
+
+    @app.exception_handler(ConversationChanged)
+    async def on_changed(_: Request, exc: ConversationChanged) -> JSONResponse:
+        return _problem(409, "Conversation changed", str(exc))
 
     @app.exception_handler(ConversationNotFound)
     @app.exception_handler(ActionNotFound)

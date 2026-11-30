@@ -47,7 +47,11 @@ def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
     return {"type": "object", "properties": properties, "required": required, "additionalProperties": False}
 
 
-_UUID = {"type": "string", "description": "A UUID such as 3f2b9c1e-8d4a-4f6b-9e2c-1a7d5b8c9e0f"}
+_UUID = {
+    "type": "string",
+    "format": "uuid",
+    "description": "A UUID such as 3f2b9c1e-8d4a-4f6b-9e2c-1a7d5b8c9e0f",
+}
 
 SPECS = [
     ToolSpec(
@@ -86,8 +90,7 @@ SPECS = [
                 "payment_id": _UUID,
                 "amount_minor": {
                     "type": "integer",
-                    "minimum": 1,
-                    "description": "Centavos, e.g. 2500 for R$ 25,00.",
+                    "description": "Centavos, more than 0, e.g. 2500 for R$ 25,00.",
                 },
                 "reason": {"type": "string", "description": "Why, in a few words, for the operator."},
             },
@@ -140,6 +143,10 @@ class Toolbox:
             return _error(f"{e}. Tell the operator to try again in a moment.")
         except DownstreamError as e:
             return _error(str(e))
+        except (KeyError, TypeError, ValueError) as e:
+            return _error(
+                f"{name} got an unexpected response from a downstream service ({type(e).__name__}: {e})"
+            )
 
     def _search_docs(self, arguments: dict[str, Any]) -> ToolResult:
         query = _text(arguments, "query", 500)

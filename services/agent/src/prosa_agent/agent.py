@@ -26,6 +26,12 @@ class ConversationNotFound(Exception):
     pass
 
 
+class ConversationChanged(Exception):
+    """Another turn or an operator decision was written while this turn ran. Storing this turn after
+    it would record replies to a history the model never saw (and Claude rejects replayed thinking
+    whose prefix changed), so the turn is dropped and the operator sends the message again."""
+
+
 @dataclass(frozen=True)
 class Turn:
     reply: str
@@ -46,6 +52,9 @@ class Agent:
         with db() as conn:
             if not self._store.exists(conn, conversation_id):
                 raise ConversationNotFound(f"conversation {conversation_id} does not exist")
+            # Read the high-water mark before the history: a row added in between makes the check
+            # below fail safe (a spurious conflict), never miss a change.
+            seen_up_to = self._store.last_message_id(conn, conversation_id)
             history = self._store.history(conn, conversation_id)
         # A trailing user message in history only carries events (operator decisions); the model
         # sees them in front of the new message, as one user turn.
@@ -83,6 +92,11 @@ class Agent:
             reply = ChatMessage(role="assistant", content=LIMIT_REPLY)
             new.append(reply)
         with db() as conn, conn.transaction():
+            if self._store.last_message_id(conn, conversation_id, lock=True) != seen_up_to:
+                raise ConversationChanged(
+                    f"conversation {conversation_id} changed while this message was being answered;"
+                    " send it again"
+                )
             for message in [stored_user, *new]:
                 self._store.append(conn, conversation_id, message)
             actions = [load_action(conn, action_id) for action_id in action_ids]

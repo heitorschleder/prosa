@@ -2,6 +2,7 @@ import uuid
 from contextlib import nullcontext
 from typing import Any
 
+import httpx
 import psycopg
 import pytest
 from fakes import World, payment
@@ -230,3 +231,32 @@ def test_second_proposal_for_same_payment_returns_the_pending_one(
     assert second.action_id == first.action_id
     assert "already waiting" in second.content["note"]
     assert second.content["summary"] == first.content["summary"]
+
+
+def test_schemas_use_only_keywords_strict_tools_accept(world: World) -> None:
+    def keys(node: Any) -> set[str]:
+        if isinstance(node, dict):
+            return set(node) | {k for v in node.values() for k in keys(v)}
+        return set()
+
+    for spec in world.toolbox.specs():
+        assert not keys(spec.parameters) & {"minimum", "maximum", "exclusiveMinimum", "multipleOf"}, spec.name
+
+
+def test_malformed_downstream_answer_is_a_tool_error(
+    world: World, conn: psycopg.Connection, conversation: uuid.UUID
+) -> None:
+    world.knowledge.hits = [{"unexpected": "shape"}]
+    result = run(world, conn, conversation, "search_docs", query="webhooks")
+    assert result.is_error
+    assert "unexpected response" in result.content["error"]
+
+
+def test_non_json_answer_is_unavailable(
+    world: World, conn: psycopg.Connection, conversation: uuid.UUID
+) -> None:
+    world.balaio.orders[ORDER] = {}
+    world.balaio.handle = lambda request: httpx.Response(200, text="<html>proxy error</html>")  # type: ignore[method-assign]
+    result = run(world, conn, conversation, "track_order", order_id=ORDER)
+    assert result.is_error
+    assert "unavailable" in result.content["error"]

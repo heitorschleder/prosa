@@ -1,6 +1,7 @@
 import threading
 import uuid
 
+import httpx
 import psycopg
 import pytest
 from fakes import FakeVintem, payment
@@ -173,3 +174,36 @@ def test_crash_after_refund_keeps_the_attempt_so_the_action_never_expires(
     conn.commit()
     assert store.confirm(conn, action.id).status == "EXECUTED"
     assert vintem.refunds_applied == 1
+
+
+@pytest.mark.parametrize(("status", "code"), [(409, "idempotency-in-progress"), (429, "too-many-requests")])
+def test_in_progress_or_throttled_answer_keeps_the_action_pending(
+    conn: psycopg.Connection,
+    store: ActionStore,
+    vintem: FakeVintem,
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+    code: str,
+) -> None:
+    action = propose(conn, store, vintem)
+    original = vintem.handle
+
+    def busy(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(
+                status,
+                json={
+                    "type": f"https://vintem.dev/problems/{code}",
+                    "status": status,
+                    "detail": "the first request with this key is still running",
+                },
+            )
+        return original(request)
+
+    monkeypatch.setattr(vintem, "handle", busy)
+    with pytest.raises(DownstreamUnavailable):
+        store.confirm(conn, action.id)
+    assert store.get(conn, action.id).status == "PENDING"
+    assert events(conn) == []
+    monkeypatch.undo()
+    assert store.confirm(conn, action.id).status == "EXECUTED"
