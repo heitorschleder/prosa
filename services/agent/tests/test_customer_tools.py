@@ -5,7 +5,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from fakes import World
+from fakes import World, add_buyer_order
 from test_handoffs import make_widget_conversation
 
 from prosa_agent.tools import ToolResult
@@ -20,41 +20,7 @@ NO_MATCH = (
 @pytest.fixture
 def world() -> World:
     w = World()
-    w.balaio.orders[ORDER] = {
-        "id": ORDER,
-        "status": "CONFIRMED",
-        "buyer": {"name": "Ana Souza", "email": "Ana.Souza@example.com"},
-        "shippingAddress": {"street": "Rua XV", "number": "10", "city": "Curitiba", "state": "PR"},
-        "lines": [
-            {
-                "title": "Leiteira",
-                "quantity": 1,
-                "sellerName": "Casa Aroma",
-                "unitPriceMinor": 8_000,
-                "sku": "L1",
-            }
-        ],
-        "totalMinor": 8_000,
-        "currency": "BRL",
-        "payment": {
-            "id": "00000000-0000-4000-a000-0000000000d1",
-            "method": "PIX",
-            "status": "PAID",
-            "pix": {"copyPaste": "000201...", "expiresAt": "2026-11-30T02:00:00Z"},
-        },
-        "createdAt": "2026-11-30T01:00:00Z",
-    }
-    w.balaio.shipments[ORDER] = [{"trackingCode": "BL9", "sellerName": "Casa Aroma", "status": "IN_TRANSIT"}]
-    w.balaio.tracking["BL9"] = {
-        "trackingCode": "BL9",
-        "status": "IN_TRANSIT",
-        "sellerName": "Casa Aroma",
-        "destination": {"city": "Curitiba", "state": "PR"},
-        "items": [{"title": "Leiteira", "quantity": 1}],
-        "timeline": [{"status": s, "at": f"2026-11-30T0{i}:00:00Z"} for i, s in enumerate("ABCDEFG")],
-        "currentPosition": {"lat": -25.4, "lng": -49.2, "recordedAt": "2026-11-30T06:00:00Z"},
-        "updatedAt": "2026-11-30T06:00:00Z",
-    }
+    add_buyer_order(w, ORDER)
     return w
 
 

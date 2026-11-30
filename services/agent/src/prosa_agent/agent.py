@@ -10,14 +10,16 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
+from prosa_agent import handoffs
 from prosa_agent.actions import Action, load_action
 from prosa_agent.conversations import ConversationStore
 from prosa_agent.db import ConnectionFactory
-from prosa_agent.llm import ChatMessage, ChatModel
+from prosa_agent.handoffs import Handoff
+from prosa_agent.llm import ChatMessage, ChatModel, ToolSpec
 from prosa_agent.prompts import SYSTEM
-from prosa_agent.tools import Toolbox
+from prosa_agent.tools import ToolResult
 
 LIMIT_REPLY = "I could not finish this within the tool-call limit. Please narrow the question and ask again."
 
@@ -32,26 +34,62 @@ class ConversationChanged(Exception):
     whose prefix changed), so the turn is dropped and the operator sends the message again."""
 
 
+class BotInactive(Exception):
+    """A person has (or had) this widget conversation; the assistant no longer answers it."""
+
+    def __init__(self, status: str) -> None:
+        super().__init__(f"the assistant does not answer a conversation that is {status}")
+        self.status = status
+
+
+class BotTurnLimit(Exception):
+    """The widget conversation used up its answers from the assistant."""
+
+
+class ToolRunner(Protocol):
+    def specs(self) -> list[ToolSpec]: ...
+
+    def run(
+        self, db: ConnectionFactory, conversation_id: uuid.UUID, name: str, arguments: dict[str, Any]
+    ) -> ToolResult: ...
+
+
 @dataclass(frozen=True)
 class Turn:
     reply: str
     tool_calls: list[dict[str, Any]]
     actions: list[Action]
+    handoff: Handoff | None = None
 
 
 class Agent:
     def __init__(
-        self, model: ChatModel, toolbox: Toolbox, store: ConversationStore, max_tool_rounds: int
+        self,
+        model: ChatModel,
+        toolbox: ToolRunner,
+        store: ConversationStore,
+        max_tool_rounds: int,
+        system: str = SYSTEM,
+        channel: str = "operator",
+        max_bot_turns: int | None = None,
     ) -> None:
         self._model = model
         self._toolbox = toolbox
         self._store = store
         self._max_tool_rounds = max_tool_rounds
+        self._system = system
+        self._channel = channel
+        self._max_bot_turns = max_bot_turns
 
     def respond(self, db: ConnectionFactory, conversation_id: uuid.UUID, text: str) -> Turn:
         with db() as conn:
-            if not self._store.exists(conn, conversation_id):
+            state = self._store.state(conn, conversation_id, self._channel)
+            if state is None:
                 raise ConversationNotFound(f"conversation {conversation_id} does not exist")
+            if state.status != "bot":
+                raise BotInactive(state.status)
+            if self._max_bot_turns is not None and state.bot_turns >= self._max_bot_turns:
+                raise BotTurnLimit(f"this conversation reached its limit of {self._max_bot_turns} answers")
             # Read the high-water mark before the history: a row added in between makes the check
             # below fail safe (a spurious conflict), never miss a change.
             seen_up_to = self._store.last_message_id(conn, conversation_id)
@@ -63,10 +101,11 @@ class Agent:
         new: list[ChatMessage] = []
         trace: list[dict[str, Any]] = []
         action_ids: list[uuid.UUID] = []
+        handoff_reason: str | None = None
         reply: ChatMessage | None = None
         for _ in range(self._max_tool_rounds):
             reply = self._model.complete(
-                SYSTEM,
+                self._system,
                 [*history, ChatMessage(role="user", content=prefix + text), *new],
                 self._toolbox.specs(),
             )
@@ -78,6 +117,8 @@ class Agent:
                 trace.append({"name": call.name, "arguments": call.arguments, "isError": result.is_error})
                 if result.action_id is not None and result.action_id not in action_ids:
                     action_ids.append(result.action_id)
+                if result.handoff_reason is not None and handoff_reason is None:
+                    handoff_reason = result.handoff_reason
                 new.append(
                     ChatMessage(
                         role="tool",
@@ -92,6 +133,7 @@ class Agent:
             reply = ChatMessage(role="assistant", content=LIMIT_REPLY)
             new.append(reply)
         with db() as conn, conn.transaction():
+            # Locks the conversation row: turns, handoffs and operator decisions on it go one at a time.
             if self._store.last_message_id(conn, conversation_id, lock=True) != seen_up_to:
                 raise ConversationChanged(
                     f"conversation {conversation_id} changed while this message was being answered;"
@@ -99,5 +141,13 @@ class Agent:
                 )
             for message in [stored_user, *new]:
                 self._store.append(conn, conversation_id, message)
+            conn.execute(
+                "UPDATE agent.conversations SET bot_turns = bot_turns + 1 WHERE id = %s", (conversation_id,)
+            )
+            handoff = (
+                handoffs.request(conn, conversation_id, handoff_reason, source="assistant")
+                if handoff_reason is not None
+                else None
+            )
             actions = [load_action(conn, action_id) for action_id in action_ids]
-        return Turn(reply=reply.content, tool_calls=trace, actions=actions)
+        return Turn(reply=reply.content, tool_calls=trace, actions=actions, handoff=handoff)

@@ -1,0 +1,169 @@
+import uuid
+from contextlib import nullcontext
+
+import psycopg
+import pytest
+from fakes import ScriptedModel, World, add_buyer_order, call, say
+from test_handoffs import make_widget_conversation
+
+from prosa_agent import handoffs
+from prosa_agent.agent import Agent, BotInactive, BotTurnLimit, ConversationChanged, ConversationNotFound
+from prosa_agent.conversations import ConversationStore
+from prosa_agent.db import ConnectionFactory, connect
+from prosa_agent.llm import ChatMessage
+from prosa_agent.prompts import CUSTOMER_SYSTEM, SYSTEM
+
+ORDER = "00000000-0000-4000-a000-0000000000c1"
+
+
+class RecordingModel(ScriptedModel):
+    def __init__(self, *steps: ChatMessage) -> None:
+        super().__init__(*steps)
+        self.systems: list[str] = []
+
+    def complete(self, system, messages, tools):  # type: ignore[no-untyped-def]
+        self.systems.append(system)
+        return super().complete(system, messages, tools)
+
+
+def widget_agent(world: World, model: ScriptedModel, max_bot_turns: int = 20) -> Agent:
+    return Agent(
+        model,
+        world.customer_toolbox,
+        ConversationStore(),
+        max_tool_rounds=6,
+        system=CUSTOMER_SYSTEM,
+        channel="widget",
+        max_bot_turns=max_bot_turns,
+    )
+
+
+def db(conn: psycopg.Connection) -> ConnectionFactory:
+    return lambda: nullcontext(conn)
+
+
+@pytest.fixture
+def cid(conn: psycopg.Connection) -> uuid.UUID:
+    return make_widget_conversation(conn)
+
+
+def test_widget_turn_uses_customer_prompt_and_tools(
+    customer_world: World,
+    conn: psycopg.Connection,
+    cid: uuid.UUID,
+) -> None:
+    model = RecordingModel(
+        call("track_my_order", order_id=ORDER, email="ana.souza@example.com"), say("It is on its way.")
+    )
+    turn = widget_agent(customer_world, model).respond(
+        db(conn), cid, f"Where is {ORDER}? ana.souza@example.com"
+    )
+    assert turn.reply == "It is on its way."
+    assert turn.handoff is None
+    assert model.systems == [CUSTOMER_SYSTEM, CUSTOMER_SYSTEM]
+    assert [t.name for t in model.tools_seen[0]] == ["search_docs", "track_my_order", "handoff_to_human"]
+    row = conn.execute("SELECT bot_turns FROM agent.conversations WHERE id = %s", (cid,)).fetchone()
+    assert row == (1,)
+
+
+def test_model_handoff_moves_conversation_to_waiting(
+    customer_world: World,
+    conn: psycopg.Connection,
+    cid: uuid.UUID,
+) -> None:
+    model = ScriptedModel(
+        call("handoff_to_human", reason="wants a refund"), say("A person will answer here.")
+    )
+    turn = widget_agent(customer_world, model).respond(db(conn), cid, "I want my money back")
+    assert turn.handoff is not None and turn.handoff.status == "waiting"
+    assert turn.handoff.reason == "wants a refund"
+    view = ConversationStore().customer_view(conn, cid)
+    assert [m["author"] for m in view] == ["customer", "assistant", "system"]
+    assert view[-1]["text"] == "The assistant handed the conversation to a person: wants a refund"
+
+
+def test_handoff_during_turn_drops_bot_reply(
+    pg_url: str,
+    customer_world: World,
+    conn: psycopg.Connection,
+    cid: uuid.UUID,
+) -> None:
+    def customer_presses_button(_: list[ChatMessage]) -> ChatMessage:
+        with connect(pg_url) as other, other.transaction():
+            handoffs.request(other, cid, "Customer asked for a person", source="customer")
+        return say("Here is a late answer.")
+
+    model = ScriptedModel(customer_presses_button)
+    with pytest.raises(ConversationChanged):
+        widget_agent(customer_world, model).respond(db(conn), cid, "hello")
+    view = ConversationStore().customer_view(conn, cid)
+    assert [(m["author"], m["text"]) for m in view] == [
+        ("system", "The customer asked for a person: Customer asked for a person")
+    ]
+
+
+def test_waiting_conversation_does_not_call_model(
+    customer_world: World,
+    conn: psycopg.Connection,
+    cid: uuid.UUID,
+) -> None:
+    handoffs.request(conn, cid, "help", source="customer")
+    conn.commit()
+    model = ScriptedModel()
+    with pytest.raises(BotInactive) as e:
+        widget_agent(customer_world, model).respond(db(conn), cid, "hello?")
+    assert e.value.status == "waiting"
+    assert model.seen == []
+
+
+def test_bot_turn_limit(customer_world: World, conn: psycopg.Connection, cid: uuid.UUID) -> None:
+    model = ScriptedModel(say("one"), say("two"))
+    a = widget_agent(customer_world, model, max_bot_turns=2)
+    a.respond(db(conn), cid, "1")
+    a.respond(db(conn), cid, "2")
+    with pytest.raises(BotTurnLimit):
+        a.respond(db(conn), cid, "3")
+    assert len(model.seen) == 2
+
+
+def test_operator_channel_cannot_open_widget_conversation(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    operator = Agent(ScriptedModel(), world.toolbox, ConversationStore(), max_tool_rounds=6, system=SYSTEM)
+    with pytest.raises(ConversationNotFound):
+        operator.respond(db(conn), cid, "hello")
+
+
+def test_widget_channel_cannot_open_operator_conversation(world: World, conn: psycopg.Connection) -> None:
+    operator_cid = ConversationStore().create(conn)
+    conn.commit()
+    with pytest.raises(ConversationNotFound):
+        widget_agent(world, ScriptedModel()).respond(db(conn), operator_cid, "hello")
+
+
+def test_customer_view_hides_tool_rows(
+    customer_world: World,
+    conn: psycopg.Connection,
+    cid: uuid.UUID,
+) -> None:
+    model = ScriptedModel(call("search_docs", query="returns"), say("You can return within 7 days."))
+    widget_agent(customer_world, model).respond(db(conn), cid, "Can I return it?")
+    view = ConversationStore().customer_view(conn, cid)
+    assert [(m["author"], m["text"]) for m in view] == [
+        ("customer", "Can I return it?"),
+        ("assistant", "You can return within 7 days."),
+    ]
+    first_id = view[0]["id"]
+    assert [m["id"] for m in ConversationStore().customer_view(conn, cid, after=first_id)] == [view[1]["id"]]
+
+
+@pytest.fixture
+def world() -> World:
+    return World()
+
+
+@pytest.fixture
+def customer_world() -> World:
+    w = World()
+    add_buyer_order(w, ORDER)
+    return w
