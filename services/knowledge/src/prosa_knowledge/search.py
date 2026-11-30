@@ -1,0 +1,78 @@
+"""Hybrid retrieval: vector similarity and full-text ranks fused by Reciprocal Rank Fusion."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import psycopg
+
+from prosa_knowledge.embeddings import Embedder
+
+# RRF constant from Cormack et al. (2009); damps the weight of the very top ranks.
+RRF_K = 60
+
+_SQL = """
+WITH q AS (SELECT websearch_to_tsquery('english', %(q)s) AS tsq),
+vec_candidates AS (
+    SELECT c.id, c.embedding <=> %(v)s::vector AS distance
+    FROM chunks c JOIN documents d ON d.id = c.document_id
+    WHERE %(source)s::text IS NULL OR d.source = %(source)s
+    ORDER BY c.embedding <=> %(v)s::vector
+    LIMIT %(n)s
+),
+vec AS (
+    SELECT id, row_number() OVER (ORDER BY distance, id) AS rank FROM vec_candidates
+),
+txt AS (
+    SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q.tsq) DESC, c.id) AS rank
+    FROM chunks c JOIN documents d ON d.id = c.document_id, q
+    WHERE c.tsv @@ q.tsq AND (%(source)s::text IS NULL OR d.source = %(source)s)
+    ORDER BY ts_rank_cd(c.tsv, q.tsq) DESC, c.id
+    LIMIT %(n)s
+),
+fused AS (
+    SELECT coalesce(vec.id, txt.id) AS id, vec.rank AS vector_rank, txt.rank AS text_rank,
+           coalesce(1.0 / (%(rrf)s + vec.rank), 0) + coalesce(1.0 / (%(rrf)s + txt.rank), 0) AS score
+    FROM vec FULL OUTER JOIN txt ON vec.id = txt.id
+)
+SELECT f.id, d.source, d.path, d.title, c.heading, c.content, f.score::float8, f.vector_rank, f.text_rank
+FROM fused f
+JOIN chunks c ON c.id = f.id
+JOIN documents d ON d.id = c.document_id
+ORDER BY f.score DESC, f.id
+LIMIT %(k)s
+"""
+
+
+@dataclass(frozen=True)
+class Hit:
+    chunk_id: int
+    source: str
+    path: str
+    title: str
+    heading: str
+    text: str
+    score: float
+    vector_rank: int | None
+    text_rank: int | None
+
+
+def search(
+    conn: psycopg.Connection, embedder: Embedder, query: str, *, k: int = 5, source: str | None = None
+) -> list[Hit]:
+    """Return the `k` chunks with the best fused rank for `query`.
+
+    Each side contributes up to max(4k, 20) candidates; a chunk scores the sum of
+    ``1 / (RRF_K + rank)`` over the sides it appears on. Vectors catch paraphrases; full text
+    catches exact identifiers (error codes, header names) that embeddings blur. A query with no
+    searchable words (stop-words, punctuation) has an empty text side and is answered by vectors.
+    """
+    vector = embedder.embed_query(query)
+    with conn.transaction():
+        # Keep scanning the HNSW graph when the source filter removes candidates (pgvector >= 0.8).
+        conn.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")
+        rows = conn.execute(
+            _SQL,
+            {"q": query, "v": vector, "source": source, "n": max(4 * k, 20), "k": k, "rrf": RRF_K},
+        ).fetchall()
+    return [Hit(*row) for row in rows]
