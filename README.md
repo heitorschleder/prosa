@@ -7,9 +7,17 @@ A support assistant for the [Vintém](https://github.com/heitorschleder/vintem) 
   passages most likely to contain it, plus where each passage came from;
 - the **agent**, a copilot for Balaio's support operators. It answers from the docs, looks up Vintém
   payments and Balaio orders, and proposes refunds. A refund runs only when the operator confirms it,
-  and it runs once.
+  and it runs once;
+- the **chat widget** for Balaio's buyers, embedded with one script tag. The assistant answers from the
+  docs and tracks the buyer's own order; a person can take over at any time;
+- the **operator console**, where support takes handed-off conversations from a queue, replies to the
+  buyer, and uses the agent beside the conversation, confirming refunds with a button.
 
-Later stages add a chat widget with handoff to a human, and an eval suite.
+A later stage adds an eval suite.
+
+| Widget, 390 px | Operator console, 1440 px |
+| --- | --- |
+| ![](docs/screenshots/widget-assigned-390.png) | ![](docs/screenshots/console-conversation-1440.png) |
 
 ## Architecture
 
@@ -63,6 +71,40 @@ operator ── POST /actions/{id}/confirm ──▶ lock action ─▶ Vintém 
 - **Orders to payments:** Balaio describes each Vintém payment as `Balaio order <id> payment <attempt>`;
   `track_order` finds it in Vintém's payment list (up to 500 most recent payments).
 - **Privacy:** `track_order` returns the destination city and state, never the buyer's email or street.
+
+### Chat widget and handoff
+
+```
+storefront page ── <script src=…/widget/widget.js> ── launcher + iframe (agent origin)
+                                                         │ visitor token
+                    POST /widget/api/conversations/{id}/messages
+                         │ status bot ──▶ agent loop, customer tools: search_docs, track_my_order,
+                         │                handoff_to_human (no payments, no refunds)
+                         │ status waiting/assigned ──▶ stored for the person, no model
+                    GET  …?after=<messageId> every 2 s ◀── replies, "Ana joined", "closed"
+
+operator console (/console/) ── queue ── claim (row lock: one winner) ── reply ── close
+                                     └── copilot beside it (A2 tools, Confirm/Reject refund)
+```
+
+- **Two channels, two trust levels** ([ADR 0007](docs/adr/0007-widget-channel-and-trust.md)). Widget
+  conversations get their own prompt and tools. `track_my_order` needs the order number and the
+  checkout email; a wrong email and an unknown order get the same answer, and lookups stop after 5
+  failures. Visitor tokens are stored as sha256; a wrong token is 404.
+- **A person is always one click away.** "Talk to a person" calls the API directly; the model's
+  `handoff_to_human` tool is a second path. If a reply promises a person without calling the tool
+  (the 7B model did this in the live run), the conversation is queued anyway.
+- **Queue on the conversation row** ([ADR 0008](docs/adr/0008-handoff-queue-and-polling.md)):
+  `bot → waiting → assigned → closed`. Every transition locks the row, so two operators claiming at
+  once get one winner and one `409 "Ana has this conversation"`. Once handed off, the bot stops; a
+  late bot answer is dropped.
+- **Polling with a cursor**, not WebSockets: one request type, nothing to configure in a proxy;
+  replies arrive within about 2 s.
+- **Built with** Vite and TypeScript (`apps/web`): the widget is plain DOM (the frame's script is
+  7 kB, the loader 2 kB); the console is React with
+  [Trama](https://github.com/heitorschleder/trama), the portfolio's design system, installed from a
+  vendored tarball (`apps/web/vendor`, built from Trama's `main` at `3934739`) because the package is
+  not published. Both use Trama's Balaio theme.
 
 ## Run locally
 
@@ -183,7 +225,8 @@ document it used. `ASSIST_PROVIDER=claude` with `ANTHROPIC_API_KEY` set switches
 | `POST /actions/{id}/confirm` | Runs the refund. Repeating it returns the same result. `409` when rejected, expired or failed; `503` with `Retry-After` when Vintém is unreachable |
 | `POST /actions/{id}/reject` | Closes a pending action that was never sent to Vintém |
 
-Every agent route except `/health` needs `Authorization: Bearer $OPERATOR_TOKEN`.
+Every agent route except `/health`, the widget's API and the static widget and console files needs
+`Authorization: Bearer $OPERATOR_TOKEN`.
 
 | Agent variable | Default |
 |---|---|
@@ -195,6 +238,51 @@ Every agent route except `/health` needs `Authorization: Bearer $OPERATOR_TOKEN`
 | `REFUND_LIMIT_MINOR` | `50000` (R$ 500,00) |
 | `ACTION_TTL_S` | `600`: an untried proposal expires after 10 minutes |
 | `MAX_TOOL_ROUNDS` | `6` |
+| `WIDGET_MAX_BOT_TURNS` | `20`: answers from the assistant per widget conversation |
+
+### Widget and console walkthrough
+
+With the stack up, the agent serves the widget at <http://127.0.0.1:8611/widget/widget.js> and the
+console at <http://127.0.0.1:8611/console/> (sign in with any name and the operator token,
+`sandbox-operator-token` by default). To embed the widget in a page, Balaio's storefront included:
+
+```html
+<script src="http://127.0.0.1:8611/widget/widget.js" defer></script>
+```
+
+A recorded run with `qwen2.5:7b` on the host's Ollama, Vintém and Balaio up, and an order paid as in
+Balaio's README (two packs of coffee, R$ 49,80, bought with `ana@example.com`). Replies are trimmed:
+
+| Buyer (widget) | What happened |
+|---|---|
+| Hi, where is my order `c257…3a04`? I bought it with ana@example.com | `track_my_order` → "Seu pedido está confirmado … pronto para ser recolhido pelo transportador. Ele ainda não foi coletado." |
+| What about order `c257…3a04` with email bruno@example.com? | `track_my_order` → the same refusal as for an unknown order; the model asks for the right number and email |
+| One of the two coffee packs arrived torn, I want my money back for it | No tool call, but the reply says "Um assistente entrará em contato", so the conversation is queued: status `waiting`, event "The assistant handed the conversation to a person: it told the customer a person would help" |
+| Are you there? | Stored for the person; the model is not called |
+
+Then, as operators: the queue shows the conversation with 4 unanswered messages. The first claim wins;
+a second operator gets `409 "<first> has this conversation"`. The holder's reply reaches the widget on
+the next poll, labelled with their name, and closing it makes the widget offer a new conversation
+(`POST …/messages` answers `409 conversation-closed`).
+
+The run also showed what the 7B model gets wrong. It answers in Portuguese to English messages, and
+before shipment statuses came with a plain meaning (`statusMeaning`) it read `READY_FOR_PICKUP` as
+"come and collect it at the store". `ASSIST_PROVIDER=claude` switches the model; the eval suite (next
+stage) will measure both.
+
+| Widget endpoint (visitor token) | |
+|---|---|
+| `POST /widget/api/conversations` | `201 {"id", "token", "status": "bot", "messages": []}`. No token needed |
+| `GET /widget/api/conversations/{id}?after=<id>` | `{"status", "assignedTo", "messages"}`: the buyer's view (no tool calls) |
+| `POST /widget/api/conversations/{id}/messages` | `{"text"}` → the new messages. `503 model-unavailable`, `429 bot-turn-limit`, `409 conversation-changed` / `conversation-closed` |
+| `POST /widget/api/conversations/{id}/handoff` | `{"reason"?}` → status `waiting` |
+
+| Handoff endpoint (operator token) | |
+|---|---|
+| `GET /handoffs?status=waiting\|assigned\|closed` | Oldest first, with the last customer message and how many are unanswered |
+| `GET /handoffs/{id}` | The handoff, the buyer's view of the conversation, and the assistant's tool calls |
+| `POST /handoffs/{id}/claim` · `/release` · `/close` | `{"operator"}`; `409` with the current holder when someone else has it |
+| `POST /handoffs/{id}/messages` | `{"operator", "text"}`; only the holder can reply |
 
 ### Re-index
 
@@ -253,6 +341,35 @@ They cover:
 - the tool-round limit;
 - a model failure storing nothing;
 - both providers' wire formats.
+
+The widget and handoff tests add:
+
+- eight operators claiming one conversation at once, one winner;
+- a buyer's handoff landing while the model answers, which drops the late answer;
+- order lookups by email, the same answer for a wrong email and an unknown order, the 5-failure cut-off;
+- visitor tokens that do not open other conversations, and channels that do not open each other;
+- replies that promise a person in English and Portuguese, and ones that do not.
+
+The web app (`apps/web`) has its own checks:
+
+```bash
+cd apps/web
+npm ci
+npm test && npm run lint && npm run typecheck && npm run build
+npm run e2e          # Playwright; starts services/agent/tests/e2e_server.py (Postgres via Docker)
+SCREENSHOTS=1 npm run e2e -- screenshots   # refreshes docs/screenshots/
+```
+
+The end-to-end tests run the real agent with fake Vintém, Balaio and knowledge services and a keyword
+"model", and embed the widget in a page on another origin. They cover:
+
+- tracking an order with the right and the wrong email;
+- "Talk to a person" pressed during a slow answer;
+- a reload keeping the conversation;
+- Escape returning focus to the launcher;
+- the phone layout;
+- two operators claiming at once, a reply reaching the widget, a refund confirmed from the copilot,
+  and closing.
 
 `test_real_ollama_calls_get_payment_for_a_status_question` runs against a local `qwen2.5:7b` and skips
 itself when it is not pulled.

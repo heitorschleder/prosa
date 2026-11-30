@@ -1,0 +1,170 @@
+/**
+ * The chat frame's DOM. Built once by mountView; update() changes only what the state changed, so
+ * the composer keeps its text and focus across polls and errors, and messages are appended, never
+ * re-rendered (screen readers announce each new one once through the log's live region).
+ */
+import type { Status, WidgetMessage } from "./api";
+
+export interface WidgetState {
+  /** "new": no conversation yet (created on the first message). */
+  status: Status | "new";
+  assignedTo: string | null;
+  messages: WidgetMessage[];
+  pending: boolean;
+  error: string | null;
+}
+
+export interface Handlers {
+  send(text: string): void;
+  handoff(): void;
+  restart(): void;
+  close(): void;
+}
+
+export interface View {
+  update(state: WidgetState): void;
+  clearComposer(): void;
+  focusComposer(): void;
+}
+
+const STATUS_LINE: Record<WidgetState["status"], (assignedTo: string | null) => string> = {
+  new: () => "Answers from the assistant. A person is one click away.",
+  bot: () => "Answers from the assistant. A person is one click away.",
+  waiting: () => "Waiting for a person. You can keep writing; they will see it.",
+  assigned: (name) => `${name ?? "Someone"} from support is here.`,
+  closed: () => "This conversation is closed.",
+};
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string> = {},
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function authorLabel(m: WidgetMessage): string {
+  switch (m.author) {
+    case "customer":
+      return "You";
+    case "assistant":
+      return "Assistant";
+    case "operator":
+      return `${m.operatorName ?? "Support"} (support)`;
+    case "system":
+      return "";
+  }
+}
+
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+export function mountView(root: HTMLElement, handlers: Handlers): View {
+  root.classList.add("pw");
+
+  const header = el("header", { class: "pw-header" });
+  const title = el("h1", { class: "pw-title", id: "pw-title" }, "Support");
+  const sandbox = el("span", { class: "tr-sandbox", title: "Sample data. Orders and people here are not real." }, "Sandbox");
+  sandbox.append(el("span", { class: "tr-visually-hidden" }, " Sample data. Orders and people here are not real."));
+  const close = el("button", { type: "button", class: "tr-button tr-button--secondary pw-close" }, "Close");
+  close.addEventListener("click", () => handlers.close());
+  header.append(title, sandbox, close);
+
+  const statusBar = el("div", { class: "pw-statusbar" });
+  const statusLine = el("p", { class: "pw-status" });
+  const handoff = el("button", { type: "button", class: "tr-button tr-button--secondary" }, "Talk to a person");
+  handoff.addEventListener("click", () => handlers.handoff());
+  statusBar.append(statusLine, handoff);
+
+  const empty = el(
+    "p",
+    { class: "pw-empty tr-muted" },
+    "Ask about buying, paying or delivery. To check an order, have its number and the email you used at checkout.",
+  );
+  const log = el("ol", { class: "pw-log", role: "log", "aria-live": "polite", "aria-label": "Messages" });
+  const pending = el("p", { class: "pw-pending", role: "status" });
+  const error = el("div", { class: "tr-notice tr-notice--error pw-error", role: "alert" });
+
+  const form = el("form", { class: "pw-composer" });
+  const label = el("label", { for: "pw-text", class: "tr-visually-hidden" }, "Message");
+  const text = el("textarea", { id: "pw-text", class: "tr-input pw-text", rows: "2", maxlength: "2000" });
+  const send = el("button", { type: "submit", class: "tr-button tr-button--primary" }, "Send");
+  form.append(label, text, send);
+  const submit = () => {
+    const value = text.value.trim();
+    if (value && !send.disabled) handlers.send(value);
+  };
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    submit();
+  });
+  text.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      submit();
+    }
+  });
+
+  const closedBox = el("div", { class: "pw-closed" });
+  const restart = el("button", { type: "button", class: "tr-button tr-button--primary" }, "Start a new conversation");
+  restart.addEventListener("click", () => handlers.restart());
+  closedBox.append(restart);
+
+  root.setAttribute("aria-labelledby", "pw-title");
+  root.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") handlers.close();
+  });
+  const body = el("div", { class: "pw-body" });
+  body.append(empty, log, pending);
+  root.append(header, statusBar, body, error, form, closedBox);
+
+  const shown = new Set<number>();
+
+  return {
+    update(state) {
+      statusLine.textContent = STATUS_LINE[state.status](state.assignedTo);
+      handoff.hidden = !(state.status === "new" || state.status === "bot");
+      handoff.disabled = state.pending && state.status === "new";
+      for (const m of state.messages) {
+        if (shown.has(m.id)) continue;
+        shown.add(m.id);
+        const item = el("li", { class: `pw-message pw-message--${m.author}` });
+        const author = authorLabel(m);
+        if (author) {
+          const meta = el("p", { class: "pw-meta" });
+          meta.append(el("span", { class: "pw-author" }, author), el("time", { datetime: m.at }, formatTime(m.at)));
+          item.append(meta);
+        }
+        item.append(el("p", { class: "pw-text-body" }, m.text));
+        log.append(item);
+      }
+      if (state.messages.length === 0 && log.children.length > 0) {
+        log.replaceChildren();
+        shown.clear();
+      }
+      empty.hidden = log.children.length > 0;
+      if (log.lastElementChild) log.scrollTop = log.scrollHeight;
+      pending.textContent = state.pending && state.status !== "waiting" && state.status !== "assigned"
+        ? "The assistant is answering…"
+        : "";
+      pending.hidden = pending.textContent === "";
+      error.textContent = state.error ?? "";
+      error.hidden = state.error === null;
+      send.disabled = state.pending;
+      const closed = state.status === "closed";
+      form.hidden = closed;
+      closedBox.hidden = !closed;
+    },
+    clearComposer() {
+      text.value = "";
+    },
+    focusComposer() {
+      text.focus();
+    },
+  };
+}
