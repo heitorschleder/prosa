@@ -4,7 +4,7 @@ from fakes import HashingEmbedder
 
 from prosa_knowledge.corpus import SourceDocument
 from prosa_knowledge.ingest import ingest
-from prosa_knowledge.search import search
+from prosa_knowledge.search import Hit, search, search_by_vector
 
 DOCS = [
     SourceDocument(
@@ -89,3 +89,31 @@ def test_long_question_still_uses_text_side(indexed: psycopg.Connection) -> None
     hits = search(indexed, HashingEmbedder(), question, k=2)
     assert hits[0].path == "adr/0003-idempotency.md"
     assert hits[0].text_rank == 1
+
+
+def _modes(conn: psycopg.Connection, query: str, mode: str) -> list[Hit]:
+    return search_by_vector(conn, query, HashingEmbedder().embed_query(query), k=4, mode=mode)  # type: ignore[arg-type]
+
+
+def test_vector_mode_ignores_full_text(indexed: psycopg.Connection) -> None:
+    hits = _modes(indexed, "idempotency-conflict", "vector")
+    assert hits
+    assert all(h.text_rank is None and h.vector_rank is not None for h in hits)
+
+
+def test_text_mode_ignores_vectors(indexed: psycopg.Connection) -> None:
+    hits = _modes(indexed, "idempotency-conflict", "text")
+    assert [h.path for h in hits] == ["adr/0003-idempotency.md"]
+    assert all(h.vector_rank is None for h in hits)
+    assert _modes(indexed, "the", "text") == []
+
+
+def test_hybrid_is_the_default(indexed: psycopg.Connection) -> None:
+    query = "how are webhooks retried"
+    vector = HashingEmbedder().embed_query(query)
+    assert search_by_vector(indexed, query, vector, k=4) == _modes(indexed, query, "hybrid")
+
+
+def test_unknown_mode_is_refused(indexed: psycopg.Connection) -> None:
+    with pytest.raises(ValueError, match="mode"):
+        _modes(indexed, "webhooks", "semantic")
