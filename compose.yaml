@@ -1,0 +1,87 @@
+# Prosa: `docker compose up` starts Postgres + pgvector, Ollama, pulls the embedding model,
+# indexes corpus/ once, and serves the knowledge API on http://127.0.0.1:8610.
+#
+# To use the Ollama already running on your Mac (Metal GPU, faster), set
+#   OLLAMA_URL=http://host.docker.internal:11434
+# The bundled ollama service still starts but nothing calls it.
+name: prosa
+
+x-knowledge-env: &knowledge-env
+  DATABASE_URL: postgresql://prosa:prosa@postgres:5432/prosa
+  OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+  EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+  EMBED_TIMEOUT_S: "120"
+  CORPUS_DIR: /corpus
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: prosa
+      POSTGRES_USER: prosa
+      POSTGRES_PASSWORD: prosa
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5610}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prosa -d prosa"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ["ollama", "pull", "${EMBED_MODEL:-nomic-embed-text}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  ingest:
+    build: services/knowledge
+    command: ["prosa-knowledge", "ingest"]
+    environment: *knowledge-env
+    volumes:
+      - ./corpus:/corpus:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
+    restart: "no"
+
+  knowledge:
+    build: services/knowledge
+    environment:
+      <<: *knowledge-env
+      # A search waits for one short embedding; fail fast with 503 instead of queueing requests.
+      EMBED_TIMEOUT_S: "15"
+    volumes:
+      - ./corpus:/corpus:ro
+    ports:
+      - "127.0.0.1:${KNOWLEDGE_PORT:-8610}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:
+  ollama-models:

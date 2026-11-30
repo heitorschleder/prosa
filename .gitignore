@@ -27,3 +27,14 @@ coverage/
 # React Native / Expo
 .expo/
 ios/Pods/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Agent scratch
+.superpowers/

@@ -1,13 +1,24 @@
-# Replace the job below with the stack's build and test steps when the repo gets its first code.
 name: ci
 on:
   push:
     branches: [main]
   pull_request:
 jobs:
-  check:
+  knowledge:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/knowledge
     steps:
       - uses: actions/checkout@v4
-      - name: Ensure README and license exist
-        run: test -f README.md && test -f LICENSE
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/knowledge/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src tests
+      # Integration tests start pgvector/pgvector:pg16 with Testcontainers (Docker is on the runner).
+      # The Ollama test skips itself when no Ollama answers.
+      - run: uv run pytest -q

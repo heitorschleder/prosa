@@ -1,0 +1,35 @@
+{
+    "vintem": {
+        "commit": "6552326526b8f1941de734c0d691317278acebce",
+        "files": [
+            "README.md",
+            "adr/0001-product-name-and-repo-layout.md",
+            "adr/0002-materialized-balances-and-row-locking.md",
+            "adr/0003-idempotent-journal-entries.md",
+            "adr/0004-payments-service-and-ledger-operations.md",
+            "adr/0005-transactional-outbox.md",
+            "adr/0006-merchants-and-api-keys.md",
+            "adr/0007-webhooks.md",
+            "adr/0008-antifraud-rules.md",
+            "adr/0009-observability.md",
+            "adr/0010-merchant-dashboard.md",
+            "adr/0011-wallet-service-and-holder-sessions.md"
+        ]
+    },
+    "balaio": {
+        "commit": "c968cf7ac6c2d1e11e9c540646fc665bda954bef",
+        "files": [
+            "README.md",
+            "adr/0001-product-name-and-repo-layout.md",
+            "adr/0002-sellers-products-and-optimistic-locking.md",
+            "adr/0003-search-projection.md",
+            "adr/0004-vendored-payments-sdk.md",
+            "adr/0005-order-saga.md",
+            "adr/0006-web-app.md",
+            "adr/0007-inventory-stays-in-orders.md",
+            "adr/0008-order-events-over-kafka.md",
+            "adr/0009-shipments-and-live-tracking.md",
+            "adr/0010-courier-app.md"
+        ]
+    }
+}
