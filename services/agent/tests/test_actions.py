@@ -153,7 +153,7 @@ def test_unknown_action(conn: psycopg.Connection, store: ActionStore) -> None:
 
 
 def test_crash_after_refund_keeps_the_attempt_so_the_action_never_expires(
-    conn: psycopg.Connection, store: ActionStore, vintem: FakeVintem
+    conn: psycopg.Connection, store: ActionStore, vintem: FakeVintem, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     action = propose(conn, store, vintem)
     real_refund = store._vintem.refund
@@ -162,11 +162,11 @@ def test_crash_after_refund_keeps_the_attempt_so_the_action_never_expires(
         real_refund(payment_id, amount_minor, key)
         raise RuntimeError("process died before recording the result")
 
-    store._vintem.refund = refund_then_crash  # type: ignore[method-assign]
+    monkeypatch.setattr(store._vintem, "refund", refund_then_crash)
     with pytest.raises(RuntimeError):
         store.confirm(conn, action.id)
     conn.rollback()
-    store._vintem.refund = real_refund  # type: ignore[method-assign]
+    monkeypatch.undo()
     conn.execute(
         "UPDATE agent.actions SET expires_at = now() - interval '1 hour' WHERE id = %s", (action.id,)
     )
