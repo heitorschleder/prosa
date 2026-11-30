@@ -148,7 +148,7 @@ export function mountView(root: HTMLElement, handlers: Handlers): View {
         shown.clear();
       }
       empty.hidden = log.children.length > 0;
-      if (log.lastElementChild) log.scrollTop = log.scrollHeight;
+      if (log.lastElementChild) body.scrollTop = body.scrollHeight;
       pending.textContent = state.pending && state.status !== "waiting" && state.status !== "assigned"
         ? "The assistant is answering…"
         : "";
