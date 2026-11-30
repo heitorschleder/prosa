@@ -12,6 +12,7 @@ import httpx
 
 from prosa_agent.actions import ActionStore
 from prosa_agent.clients import BalaioClient, KnowledgeClient, VintemClient
+from prosa_agent.customer_tools import CustomerToolbox
 from prosa_agent.llm import ChatMessage, ToolCall, ToolSpec
 from prosa_agent.tools import Toolbox
 
@@ -143,11 +144,13 @@ class FakeBalaio:
         self.shipments: dict[str, list[dict[str, Any]]] = {}
         self.tracking: dict[str, dict[str, Any]] = {}
         self.unavailable = False
+        self.requests = 0
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(lambda request: self.handle(request))
 
     def handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests += 1
         if self.unavailable:
             raise httpx.ConnectError("connection refused", request=request)
         parts = request.url.path.strip("/").split("/")
@@ -243,4 +246,8 @@ class World:
             knowledge=KnowledgeClient("http://knowledge", 5, transport=self.knowledge.transport()),
             actions=ActionStore(vintem, ttl_s=600),
             refund_limit_minor=50_000,
+        )
+        self.customer_toolbox = CustomerToolbox(
+            balaio=BalaioClient("http://orders", "http://shipping", 5, transport=self.balaio.transport()),
+            knowledge=KnowledgeClient("http://knowledge", 5, transport=self.knowledge.transport()),
         )

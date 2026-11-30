@@ -37,57 +37,61 @@ class ToolResult:
     content: dict[str, Any]
     is_error: bool = False
     action_id: uuid.UUID | None = None
+    # Set by the customer channel's handoff tool; the agent loop moves the conversation to the queue.
+    handoff_reason: str | None = None
 
 
 class ToolInputError(Exception):
     pass
 
 
-def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+def closed_schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
     return {"type": "object", "properties": properties, "required": required, "additionalProperties": False}
 
 
-_UUID = {
+UUID_SCHEMA = {
     "type": "string",
     "format": "uuid",
     "description": "A UUID such as 3f2b9c1e-8d4a-4f6b-9e2c-1a7d5b8c9e0f",
 }
 
-SPECS = [
-    ToolSpec(
-        "search_docs",
-        "Search the Vintém (payments) and Balaio (marketplace) documentation. Use it for how-to and policy"
-        " questions. Returns passages with the document path to cite.",
-        _schema(
-            {
-                "query": {"type": "string", "description": "The question or keywords, in English."},
-                "product": {
-                    "type": "string",
-                    "enum": ["vintem", "balaio"],
-                    "description": "Limit to one product.",
-                },
+SEARCH_DOCS = ToolSpec(
+    "search_docs",
+    "Search the Vintém (payments) and Balaio (marketplace) documentation. Use it for how-to and policy"
+    " questions. Returns passages with the document path to cite.",
+    closed_schema(
+        {
+            "query": {"type": "string", "description": "The question or keywords, in English."},
+            "product": {
+                "type": "string",
+                "enum": ["vintem", "balaio"],
+                "description": "Limit to one product.",
             },
-            ["query"],
-        ),
+        },
+        ["query"],
     ),
+)
+
+SPECS = [
+    SEARCH_DOCS,
     ToolSpec(
         "get_payment",
         "Look up a Vintém payment by id: status, amounts in centavos and how much can still be refunded.",
-        _schema({"payment_id": _UUID}, ["payment_id"]),
+        closed_schema({"payment_id": UUID_SCHEMA}, ["payment_id"]),
     ),
     ToolSpec(
         "track_order",
         "Look up a Balaio order by id: order status, items, payment status, the Vintém payment id, and each"
         " package's delivery status, timeline and live position.",
-        _schema({"order_id": _UUID}, ["order_id"]),
+        closed_schema({"order_id": UUID_SCHEMA}, ["order_id"]),
     ),
     ToolSpec(
         "propose_refund",
         "Propose refunding part or all of a Vintém payment. This does NOT refund: it creates an action the"
         " operator must confirm. Amount in integer centavos (R$ 25,00 = 2500).",
-        _schema(
+        closed_schema(
             {
-                "payment_id": _UUID,
+                "payment_id": UUID_SCHEMA,
                 "amount_minor": {
                     "type": "integer",
                     "description": "Centavos, more than 0, e.g. 2500 for R$ 25,00.",
@@ -127,45 +131,26 @@ class Toolbox:
     ) -> ToolResult:
         try:
             if name == "search_docs":
-                return self._search_docs(arguments)
+                return search_docs(self._knowledge, arguments)
             if name == "get_payment":
-                return ToolResult(_payment_view(self._vintem.get_payment(_uuid(arguments, "payment_id"))))
+                return ToolResult(_payment_view(self._vintem.get_payment(uuid_arg(arguments, "payment_id"))))
             if name == "track_order":
-                return self._track_order(_uuid(arguments, "order_id"))
+                return self._track_order(uuid_arg(arguments, "order_id"))
             if name == "propose_refund":
                 return self._propose_refund(db, conversation_id, arguments)
             raise ToolInputError(f"unknown tool {name!r}; available: {', '.join(s.name for s in SPECS)}")
         except ToolInputError as e:
-            return _error(str(e))
+            return error_result(str(e))
         except NotFound as e:
-            return _error(f"not found: {e.detail}")
+            return error_result(f"not found: {e.detail}")
         except DownstreamUnavailable as e:
-            return _error(f"{e}. Tell the operator to try again in a moment.")
+            return error_result(f"{e}. Tell the operator to try again in a moment.")
         except DownstreamError as e:
-            return _error(str(e))
+            return error_result(str(e))
         except (KeyError, TypeError, ValueError) as e:
-            return _error(
+            return error_result(
                 f"{name} got an unexpected response from a downstream service ({type(e).__name__}: {e})"
             )
-
-    def _search_docs(self, arguments: dict[str, Any]) -> ToolResult:
-        query = _text(arguments, "query", 500)
-        product = arguments.get("product")
-        if product is not None and product not in ("vintem", "balaio"):
-            raise ToolInputError("product must be vintem or balaio, or left out")
-        hits = self._knowledge.search(query, k=SEARCH_HITS, source=product)
-        return ToolResult(
-            {
-                "passages": [
-                    {
-                        "path": f"{h['source']}/{h['path']}",
-                        "section": h["heading"],
-                        "text": h["text"][:PASSAGE_CHARS],
-                    }
-                    for h in hits
-                ]
-            }
-        )
 
     def _track_order(self, order_id: str) -> ToolResult:
         order = self._balaio.get_order(order_id)
@@ -224,13 +209,13 @@ class Toolbox:
     def _propose_refund(
         self, db: ConnectionFactory, conversation_id: uuid.UUID, arguments: dict[str, Any]
     ) -> ToolResult:
-        payment_id = _uuid(arguments, "payment_id")
+        payment_id = uuid_arg(arguments, "payment_id")
         amount = arguments.get("amount_minor")
         if isinstance(amount, bool) or not isinstance(amount, int):
             raise ToolInputError("amount_minor must be an integer number of centavos (R$ 25,00 = 2500)")
         if amount <= 0:
             raise ToolInputError("amount_minor must be positive")
-        _text(arguments, "reason", 500)
+        text_arg(arguments, "reason", 500)
         with db() as conn:
             existing = self._actions.pending_for(conn, payment_id)
         if existing is not None:
@@ -268,6 +253,26 @@ class Toolbox:
                 note="A refund for this payment is already waiting for the operator; this is it.",
             )
         return _proposal(action.id, action.summary)
+
+
+def search_docs(knowledge: KnowledgeClient, arguments: dict[str, Any]) -> ToolResult:
+    query = text_arg(arguments, "query", 500)
+    product = arguments.get("product")
+    if product is not None and product not in ("vintem", "balaio"):
+        raise ToolInputError("product must be vintem or balaio, or left out")
+    hits = knowledge.search(query, k=SEARCH_HITS, source=product)
+    return ToolResult(
+        {
+            "passages": [
+                {
+                    "path": f"{h['source']}/{h['path']}",
+                    "section": h["heading"],
+                    "text": h["text"][:PASSAGE_CHARS],
+                }
+                for h in hits
+            ]
+        }
+    )
 
 
 def _proposal(action_id: uuid.UUID, summary: str, note: str | None = None) -> ToolResult:
@@ -311,11 +316,11 @@ def _method(p: dict[str, Any]) -> str:
     return "Pix" if p["method"] == "PIX" else str(p["method"]).lower()
 
 
-def _error(message: str) -> ToolResult:
+def error_result(message: str) -> ToolResult:
     return ToolResult({"error": message}, is_error=True)
 
 
-def _uuid(arguments: dict[str, Any], key: str) -> str:
+def uuid_arg(arguments: dict[str, Any], key: str) -> str:
     value = arguments.get(key)
     if value is None:
         raise ToolInputError(f"{key} is required")
@@ -325,7 +330,7 @@ def _uuid(arguments: dict[str, Any], key: str) -> str:
         raise ToolInputError(f"{key} must be a UUID, got {str(value)[:60]!r}") from None
 
 
-def _text(arguments: dict[str, Any], key: str, max_chars: int) -> str:
+def text_arg(arguments: dict[str, Any], key: str, max_chars: int) -> str:
     value = arguments.get(key)
     if not isinstance(value, str) or not value.strip():
         raise ToolInputError(f"{key} is required")
