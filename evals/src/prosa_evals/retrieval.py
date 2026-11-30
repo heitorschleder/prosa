@@ -34,6 +34,7 @@ class RetrievalReport:
     by_tag: dict[str, dict[str, Scores]]
     misses: dict[str, list[str]]  # mode -> ids of cases with no relevant passage in the top k
     ranks: dict[str, dict[str, int | None]]  # case id -> mode -> rank of the first relevant passage
+    tag_counts: dict[str, int]
 
 
 @dataclass(frozen=True)
@@ -77,4 +78,5 @@ def run_retrieval(
         },
         misses={m: [c.id for c in cases if outcomes[c.id][m].rank is None] for m in MODES},
         ranks={c.id: {m: outcomes[c.id][m].rank for m in MODES} for c in cases},
+        tag_counts={tag: sum(tag in c.tags for c in cases) for tag in tags},
     )

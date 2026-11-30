@@ -1,0 +1,312 @@
+{
+  "k": 4,
+  "embed_model": "nomic-embed-text",
+  "cases": 38,
+  "by_mode": {
+    "vector": {
+      "hit1": 0.8421052631578947,
+      "hit_k": 1.0,
+      "recall_k": 0.7587719298245613,
+      "mrr": 0.9166666666666667
+    },
+    "text": {
+      "hit1": 0.7105263157894737,
+      "hit_k": 0.9736842105263158,
+      "recall_k": 0.837719298245614,
+      "mrr": 0.831140350877193
+    },
+    "hybrid": {
+      "hit1": 0.8947368421052632,
+      "hit_k": 1.0,
+      "recall_k": 0.8596491228070174,
+      "mrr": 0.9407894736842105
+    }
+  },
+  "by_tag": {
+    "howto": {
+      "vector": {
+        "hit1": 1.0,
+        "hit_k": 1.0,
+        "recall_k": 0.8571428571428571,
+        "mrr": 1.0
+      },
+      "text": {
+        "hit1": 0.7142857142857143,
+        "hit_k": 1.0,
+        "recall_k": 0.9285714285714286,
+        "mrr": 0.8571428571428571
+      },
+      "hybrid": {
+        "hit1": 1.0,
+        "hit_k": 1.0,
+        "recall_k": 0.9285714285714286,
+        "mrr": 1.0
+      }
+    },
+    "identifier": {
+      "vector": {
+        "hit1": 0.8888888888888888,
+        "hit_k": 1.0,
+        "recall_k": 0.6851851851851852,
+        "mrr": 0.925925925925926
+      },
+      "text": {
+        "hit1": 0.8888888888888888,
+        "hit_k": 1.0,
+        "recall_k": 0.9629629629629629,
+        "mrr": 0.9444444444444444
+      },
+      "hybrid": {
+        "hit1": 0.8888888888888888,
+        "hit_k": 1.0,
+        "recall_k": 0.9629629629629629,
+        "mrr": 0.9444444444444444
+      }
+    },
+    "paraphrase": {
+      "vector": {
+        "hit1": 0.875,
+        "hit_k": 1.0,
+        "recall_k": 0.7708333333333334,
+        "mrr": 0.9375
+      },
+      "text": {
+        "hit1": 0.625,
+        "hit_k": 1.0,
+        "recall_k": 0.8541666666666666,
+        "mrr": 0.8020833333333334
+      },
+      "hybrid": {
+        "hit1": 0.875,
+        "hit_k": 1.0,
+        "recall_k": 0.8229166666666666,
+        "mrr": 0.9375
+      }
+    },
+    "portuguese": {
+      "vector": {
+        "hit1": 0.5,
+        "hit_k": 1.0,
+        "recall_k": 0.7222222222222222,
+        "mrr": 0.75
+      },
+      "text": {
+        "hit1": 0.6666666666666666,
+        "hit_k": 0.8333333333333334,
+        "recall_k": 0.5,
+        "mrr": 0.7083333333333334
+      },
+      "hybrid": {
+        "hit1": 0.8333333333333334,
+        "hit_k": 1.0,
+        "recall_k": 0.7222222222222222,
+        "mrr": 0.875
+      }
+    }
+  },
+  "misses": {
+    "vector": [],
+    "text": [
+      "r38"
+    ],
+    "hybrid": []
+  },
+  "ranks": {
+    "r01": {
+      "vector": 2,
+      "text": 1,
+      "hybrid": 2
+    },
+    "r02": {
+      "vector": 2,
+      "text": 2,
+      "hybrid": 1
+    },
+    "r03": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r04": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r05": {
+      "vector": 1,
+      "text": 3,
+      "hybrid": 2
+    },
+    "r06": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r07": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r08": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r09": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r10": {
+      "vector": 3,
+      "text": 2,
+      "hybrid": 2
+    },
+    "r11": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r12": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r13": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r14": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r15": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r16": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r17": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r18": {
+      "vector": 1,
+      "text": 2,
+      "hybrid": 1
+    },
+    "r19": {
+      "vector": 1,
+      "text": 2,
+      "hybrid": 1
+    },
+    "r20": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r21": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r22": {
+      "vector": 1,
+      "text": 2,
+      "hybrid": 1
+    },
+    "r23": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r24": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r25": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r26": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r27": {
+      "vector": 1,
+      "text": 2,
+      "hybrid": 1
+    },
+    "r28": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r29": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r30": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r31": {
+      "vector": 1,
+      "text": 2,
+      "hybrid": 1
+    },
+    "r32": {
+      "vector": 1,
+      "text": 2,
+      "hybrid": 1
+    },
+    "r33": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r34": {
+      "vector": 1,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r35": {
+      "vector": 1,
+      "text": 4,
+      "hybrid": 1
+    },
+    "r36": {
+      "vector": 2,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r37": {
+      "vector": 2,
+      "text": 1,
+      "hybrid": 1
+    },
+    "r38": {
+      "vector": 2,
+      "text": null,
+      "hybrid": 4
+    }
+  },
+  "tag_counts": {
+    "howto": 7,
+    "identifier": 9,
+    "paraphrase": 16,
+    "portuguese": 6
+  }
+}

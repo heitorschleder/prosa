@@ -27,10 +27,13 @@ def retrieval_markdown(r: RetrievalReport) -> str:
     for mode in MODES:
         s = r.by_mode[mode]
         lines.append(f"| {mode} | {_pct(s.hit1)} | {_pct(s.hit_k)} | {_pct(s.recall_k)} | {s.mrr:.2f} |")
-    lines += ["", f"hit@{k} by question type:", "", "| Type | " + " | ".join(MODES) + " |"]
+    lines += ["", "MRR by question type:", "", "| Type | " + " | ".join(MODES) + " |"]
     lines.append("|---" * (len(MODES) + 1) + "|")
+    counts = r.tag_counts
     for tag, by_mode in r.by_tag.items():
-        lines.append(f"| {tag} | " + " | ".join(_pct(by_mode[m].hit_k) for m in MODES) + " |")
+        lines.append(
+            f"| {tag} ({counts[tag]}) | " + " | ".join(f"{by_mode[m].mrr:.2f}" for m in MODES) + " |"
+        )
     lines += ["", f"No relevant passage in the top {k}:", ""]
     for mode in MODES:
         lines.append(f"- {mode}: {', '.join(r.misses[mode]) or 'none'}")

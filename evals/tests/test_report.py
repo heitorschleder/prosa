@@ -13,6 +13,7 @@ RETRIEVAL = RetrievalReport(
     by_tag={"howto": {m: Scores(1.0, 1.0, 1.0, 1.0) for m in ("vector", "text", "hybrid")}},
     misses={"vector": [], "text": ["r02"], "hybrid": []},
     ranks={"r01": {"vector": 1, "text": 1, "hybrid": 1}, "r02": {"vector": 2, "text": None, "hybrid": 2}},
+    tag_counts={"howto": 1},
 )
 ANSWERS = AnswerReport(
     model="ollama/qwen2.5:7b",
@@ -45,6 +46,7 @@ def test_retrieval_markdown() -> None:
     assert "| Mode | hit@1 | hit@4 | recall@4 | MRR |" in md
     assert "| hybrid | 50% | 100% | 75% | 0.62 |" in md
     assert "r02" in md
+    assert "| howto (1) | 1.00 | 1.00 | 1.00 |" in md
 
 
 def test_answers_markdown_lists_failures_with_a_short_excerpt() -> None:
