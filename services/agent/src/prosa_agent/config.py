@@ -28,6 +28,10 @@ class Settings:
     max_tool_rounds: int = 6
     http_timeout_s: float = 10.0
     db_pool_timeout_s: float = 5.0
+    # Answers from the assistant per widget conversation; after that the buyer can only ask for a person.
+    widget_max_bot_turns: int = 20
+    # Built widget and console (apps/web/dist). Unset: the API serves no static files.
+    static_dir: str | None = None
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -56,4 +60,6 @@ class Settings:
             max_tool_rounds=int(env.get("MAX_TOOL_ROUNDS", cls.max_tool_rounds)),
             http_timeout_s=float(env.get("HTTP_TIMEOUT_S", cls.http_timeout_s)),
             db_pool_timeout_s=float(env.get("DB_POOL_TIMEOUT_S", cls.db_pool_timeout_s)),
+            widget_max_bot_turns=int(env.get("WIDGET_MAX_BOT_TURNS", cls.widget_max_bot_turns)),
+            static_dir=env.get("STATIC_DIR") or None,
         )

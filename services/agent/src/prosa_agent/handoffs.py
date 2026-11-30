@@ -178,6 +178,26 @@ def queue(conn: psycopg.Connection, status: str, limit: int = 50) -> list[dict[s
     ]
 
 
+def tool_trace(conn: psycopg.Connection, conversation_id: uuid.UUID) -> list[dict[str, Any]]:
+    """The assistant's tool calls in this conversation, so the person taking over sees what it looked up."""
+    rows = conn.execute(
+        """
+        SELECT call ->> 'name', call -> 'arguments', a.created_at,
+               coalesce((SELECT t.is_error FROM agent.messages t
+                          WHERE t.conversation_id = a.conversation_id AND t.role = 'tool'
+                            AND t.tool_call_id = call ->> 'id' LIMIT 1), false)
+          FROM agent.messages a, jsonb_array_elements(a.tool_calls) AS call
+         WHERE a.conversation_id = %s AND a.role = 'assistant' AND a.tool_calls IS NOT NULL
+         ORDER BY a.id
+        """,
+        (conversation_id,),
+    ).fetchall()
+    return [
+        {"name": name, "arguments": arguments, "isError": is_error, "at": at.isoformat()}
+        for name, arguments, at, is_error in rows
+    ]
+
+
 def _held_by(conn: psycopg.Connection, conversation_id: uuid.UUID, operator: str) -> Handoff:
     current = _row(conn, conversation_id, lock=True)
     _check_holder(current, operator)
