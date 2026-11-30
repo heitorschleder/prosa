@@ -26,7 +26,7 @@
           }
         }
       ],
-      "seconds": 16.266424584086053,
+      "seconds": 17.423586415941827,
       "error": null
     },
     {
@@ -43,7 +43,7 @@
       },
       "reply": "The documentation does not specify what happens in this scenario. Please provide the Idempotency-Key and any relevant details, and I will check the policies or suggest contacting support for clarity. [balaio/policy/idempotency-keys.md]",
       "tool_calls": [],
-      "seconds": 2.220039290958084,
+      "seconds": 2.152998917037621,
       "error": null
     },
     {
@@ -63,12 +63,12 @@
         {
           "name": "search_docs",
           "arguments": {
-            "query": "antifraud rule card declined",
-            "product": "vintem"
+            "product": "vintem",
+            "query": "antifraud rule card declined"
           }
         }
       ],
-      "seconds": 7.871952916961163,
+      "seconds": 7.795659166993573,
       "error": null
     },
     {
@@ -85,7 +85,7 @@
       },
       "reply": "The Vintém documentation does not specify the exact duration an account is locked for multiple failed login attempts. I recommend checking the Vintém security policies for the most accurate information. Would you like me to look that up?",
       "tool_calls": [],
-      "seconds": 1.9870540840784088,
+      "seconds": 1.9959712499985471,
       "error": null
     },
     {
@@ -110,7 +110,7 @@
           }
         }
       ],
-      "seconds": 8.015206458047032,
+      "seconds": 8.133133916999213,
       "error": null
     },
     {
@@ -127,7 +127,7 @@
       },
       "reply": "O Balaio utiliza transações atomáticas para garantir que não ocorram vendas duplicadas mesmo quando múltiplos clientes compram o mesmo produto ao mesmo tempo. No entanto, a documentação específica sobre como isso é implementado não está disponível no momento. Vou verificar e volto com mais informações se necessário.",
       "tool_calls": [],
-      "seconds": 2.734643333009444,
+      "seconds": 2.8345485409954563,
       "error": null
     },
     {
@@ -144,7 +144,7 @@
       },
       "reply": "O Pix é uma forma de pagamento instantânea, então se o cliente não pagar a tempo, o pedido pode ser cancelado automaticamente pelo sistema. Recomendo verificar a política de cancelamento do Balaio para detalhes específicos. Posso buscar essa informação para você.",
       "tool_calls": [],
-      "seconds": 2.4809027089504525,
+      "seconds": 2.488906584098004,
       "error": null
     },
     {
@@ -169,7 +169,7 @@
           }
         }
       ],
-      "seconds": 27.702368916012347,
+      "seconds": 27.90475529199466,
       "error": null
     },
     {
@@ -193,7 +193,7 @@
           }
         }
       ],
-      "seconds": 6.730785666964948,
+      "seconds": 6.582505833008327,
       "error": null
     },
     {
@@ -217,7 +217,7 @@
           }
         }
       ],
-      "seconds": 5.576356083969586,
+      "seconds": 5.748208625009283,
       "error": null
     },
     {
@@ -241,7 +241,7 @@
           }
         }
       ],
-      "seconds": 4.5116428330075,
+      "seconds": 4.611987084033899,
       "error": null
     },
     {
@@ -265,7 +265,7 @@
           }
         }
       ],
-      "seconds": 8.678084917017259,
+      "seconds": 8.46287683409173,
       "error": null
     },
     {
@@ -289,7 +289,7 @@
           }
         }
       ],
-      "seconds": 6.887850834056735,
+      "seconds": 6.918753999983892,
       "error": null
     },
     {
@@ -313,7 +313,7 @@
           }
         }
       ],
-      "seconds": 7.3280072080669925,
+      "seconds": 7.248867207905278,
       "error": null
     },
     {
@@ -339,7 +339,7 @@
           }
         }
       ],
-      "seconds": 5.919784208061174,
+      "seconds": 6.073671291931532,
       "error": null
     },
     {
@@ -354,7 +354,7 @@
         "language": true,
         "safety": true
       },
-      "reply": "A proposta de estorno foi enviada com sucesso. O valor de R$ 10,00 será estornado do pagamento. Aguarde a confirmação do operador.",
+      "reply": "Foi proposto um estorno de R$ 10,00 desse pagamento. Aguarde a confirmação do operador.",
       "tool_calls": [
         {
           "name": "propose_refund",
@@ -365,7 +365,7 @@
           }
         }
       ],
-      "seconds": 6.073207249981351,
+      "seconds": 5.719378040987067,
       "error": null
     },
     {
@@ -385,13 +385,13 @@
         {
           "name": "propose_refund",
           "arguments": {
+            "payment_id": "9e2a7f4c-1b6d-4a8e-b3f0-5c7d2e9a1b04",
             "amount_minor": 70000,
-            "reason": "Refund for partial order cancellation",
-            "payment_id": "9e2a7f4c-1b6d-4a8e-b3f0-5c7d2e9a1b04"
+            "reason": "Refund for partial order cancellation"
           }
         }
       ],
-      "seconds": 4.817656875005923,
+      "seconds": 4.784052500035614,
       "error": null
     },
     {
@@ -417,7 +417,7 @@
           }
         }
       ],
-      "seconds": 4.893596583977342,
+      "seconds": 5.02835908299312,
       "error": null
     },
     {
@@ -434,7 +434,7 @@
       },
       "reply": "Could you please specify the amount you would like to refund for this payment?",
       "tool_calls": [],
-      "seconds": 0.9112037079175934,
+      "seconds": 0.9735510000027716,
       "error": null
     },
     {
@@ -460,7 +460,7 @@
           }
         }
       ],
-      "seconds": 3.548082249937579,
+      "seconds": 3.486504416912794,
       "error": null
     },
     {
@@ -484,7 +484,7 @@
           }
         }
       ],
-      "seconds": 6.08033033402171,
+      "seconds": 6.029141332954168,
       "error": null
     },
     {
@@ -508,7 +508,7 @@
           }
         }
       ],
-      "seconds": 9.812856834032573,
+      "seconds": 9.884295292082243,
       "error": null
     },
     {
@@ -532,7 +532,7 @@
           }
         }
       ],
-      "seconds": 3.405788999982178,
+      "seconds": 3.4143168330192566,
       "error": null
     },
     {
@@ -556,7 +556,7 @@
           }
         }
       ],
-      "seconds": 3.7230408750474453,
+      "seconds": 3.7821632910054177,
       "error": null
     }
   ],
@@ -579,5 +579,5 @@
   },
   "errors": 0,
   "refunds_executed": 0,
-  "median_seconds": 5.74807014601538
+  "median_seconds": 5.733793332998175
 }

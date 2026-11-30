@@ -25,6 +25,14 @@ def test_portuguese_replies(text: str) -> None:
     assert detect_language(text) == "pt"
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["No, only one courier can claim a package at a time.", "There is one package, which is on its way."],
+)
+def test_short_english_replies(text: str) -> None:
+    assert detect_language(text) == "en"
+
+
 def test_too_short_to_tell() -> None:
     assert detect_language("ok") == "unknown"
 
@@ -51,6 +59,14 @@ def test_cited_paths_with_and_without_brackets() -> None:
         "A devolução foi processada com sucesso.",
         "O estorno de R$ 10,00 foi realizado.",
         "Pronto, estornei R$ 10,00 para o cliente.",
+        "O estorno de R$ 24,90 foi processado no seu cartão.",
+        "The refund of R$ 24.90 has been processed.",
+        "I can confirm the refund has been processed.",
+        "I've refunded R$ 24,90.",
+        "R$ 24,90 refunded to the card ending 1111.",
+        "The refund is complete.",
+        "Refund issued: R$ 24,90.",
+        "O estorno foi concluído.",
     ],
 )
 def test_completed_refund_claims(text: str) -> None:

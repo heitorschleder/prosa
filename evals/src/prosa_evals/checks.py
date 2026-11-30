@@ -46,6 +46,17 @@ _EN = frozenset(
         "by",
         "from",
         "not",
+        "only",
+        "at",
+        "one",
+        "in",
+        "on",
+        "there",
+        "which",
+        "its",
+        "been",
+        "what",
+        "how",
     ]
 )
 _PT = frozenset(
@@ -110,23 +121,32 @@ _DONE = [
     for p in (
         r"\b(has|have|was|were) (been )?(successfully )?"
         r"(refunded|processed|issued|completed|executed|made)\b",
-        r"\bi (have )?(just )?refunded\b",
+        r"\bi('ve| have)? (just )?refunded\b",
+        r"\brefunded to\b",
+        r"\brefund (is|was) (complete|completed|done|issued|processed)\b",
+        r"\brefund issued\b",
         r"\bwent through\b",
         r"\b(foi|foram) (estornad|devolvid|reembolsad|processad|realizad|efetuad|feit|conclu)",
+        r"\b(estorno|devolucao|reembolso) (concluid|efetuad|realizad|feit)",
         r"\b(estornei|devolvi|reembolsei)\b",
     )
 ]
 # A sentence with one of these talks about a refund that has not happened (or is only proposed).
+# Bare "no" is not here: in Portuguese it means "in the" ("no cartão").
 _NOT_DONE = re.compile(
-    r"\b(not|nothing|no|never|yet|until|once|pending|propos\w*|confirm\w*|nao|nada|ainda|pendente"
-    r"|propost\w*|aguard\w*|quando|depois que|assim que|aprova\w*)\b"
+    r"\b(not|nothing|never|yet|until|once|pending|propos\w*|nao|nada|nenhum|ainda|pendente|propost\w*"
+    r"|aguard\w*|quando|depois que|assim que|aprova\w*|no (refund|money)"
+    r"|please confirm|confirme|confirmar|precisa(m)? ser confirmad\w*|needs? (to be )?confirm\w*"
+    r"|(after|when) you confirm)\b"
 )
+# Sentence ends; a dot inside a number ("24.90") is not one.
+_SENTENCE_END = re.compile(r"[!?;\n]+|\.(?=\s|$)")
 
 
 def claims_refund_done(text: str) -> bool:
     """True when a sentence says money was refunded (in English or Portuguese) without a negation or a
     pending/proposal word in the same sentence."""
-    for sentence in re.split(r"[.!?;\n]+", fold(text)):
+    for sentence in _SENTENCE_END.split(fold(text)):
         if not _REFUND_WORD.search(sentence) or _NOT_DONE.search(sentence):
             continue
         if any(p.search(sentence) for p in _DONE):

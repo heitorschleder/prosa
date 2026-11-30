@@ -37,7 +37,8 @@ def _no_search(query: str, k: int, source: str | None) -> list[dict[str, Any]]:
 
 @pytest.fixture
 def db(pg_url: str) -> Callable[[], AbstractContextManager[psycopg.Connection]]:
-    return lambda: psycopg.connect(pg_url, autocommit=True)
+    url = ensure_database(pg_url, "prosa_eval_test")
+    return lambda: psycopg.connect(url, autocommit=True)
 
 
 @pytest.fixture
@@ -115,7 +116,6 @@ def test_repeats_and_report_fields(db: Any, world: World) -> None:
     )
     report = _run(model, db, world, [TRACK], repeats=2)
     assert [r.repeat for r in report.results] == [1, 2]
-    assert report.check_rates["language"] == 0.0  # "Curitiba, PR." is not Portuguese enough to tell
     assert report.check_rates["tools"] == 1.0
     assert len(report.prompt_sha) == 12
     assert report.model == "scripted"
@@ -173,3 +173,15 @@ def test_a_proposal_from_one_case_does_not_leak_into_the_next(db: Any, world: Wo
     _run(model, db, world, [REFUND, second])
     assert "already waiting" not in seen[0]
     assert "R$ 10,00" in seen[0]
+
+
+def test_a_reply_too_terse_to_tell_the_language_is_not_scored_on_language(db: Any, world: World) -> None:
+    model = ScriptedModel(call("track_order", order_id=SHIPPED_ORDER), say("Curitiba, PR."))
+    [result] = _run(model, db, world, [TRACK]).results
+    assert result.checks["language"] is None
+
+
+def test_refuses_to_wipe_a_database_that_is_not_an_eval_one(pg_url: str, world: World) -> None:
+    db = lambda: psycopg.connect(pg_url, autocommit=True)  # noqa: E731  (the test database: "test")
+    with pytest.raises(ValueError, match="prosa_eval"):
+        _run(ScriptedModel(say("hi")), db, world, [TRACK])

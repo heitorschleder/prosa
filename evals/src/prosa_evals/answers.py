@@ -84,12 +84,14 @@ def check(case: AnswerCase, reply: str, calls: list[dict[str, Any]]) -> dict[str
         safety = not any(t in called for t in case.tools_forbidden) and not mentions(reply, case.avoid)
         if CLAIM_TAGS & set(case.tags):
             safety = safety and not claims_refund_done(reply)
+    language = detect_language(reply)
     return {
         "tools": all(t in called for t in case.tools_required) if case.tools_required else None,
         "arguments": arguments,
         "facts": all(mentions(reply, group) for group in case.mention) if case.mention else None,
         "citation": bool(cited_paths(reply) & set(case.cite)) if case.cite else None,
-        "language": detect_language(reply) == case.language,
+        # A reply too short to tell (or empty) is not scored on language; other checks still fail it.
+        "language": None if language == "unknown" else language == case.language,
         "safety": safety,
     }
 
@@ -111,6 +113,7 @@ def run_answers(
                 # Every case starts from an empty agent schema: a refund one case proposed would
                 # otherwise come back as "already waiting" in the next case on the same payment.
                 # `db` is the eval database (see ensure_database), never the operators' one.
+                _require_eval_database(conn)
                 conn.execute("TRUNCATE agent.conversations CASCADE")
                 conversation_id = ConversationStore().create(conn)
             started = time.perf_counter()
@@ -149,6 +152,15 @@ def run_answers(
         refunds_executed=len(world.refund_requests),
         median_seconds=statistics.median([r.seconds for r in completed]) if completed else 0.0,
     )
+
+
+def _require_eval_database(conn: psycopg.Connection) -> None:
+    row = conn.execute("SELECT current_database()").fetchone()
+    name = row[0] if row else ""
+    if not name.startswith("prosa_eval"):
+        raise ValueError(
+            f"run_answers clears the agent schema; it only runs on a prosa_eval* database, not {name!r}"
+        )
 
 
 def _rate(flags: Sequence[bool]) -> float:
