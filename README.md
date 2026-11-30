@@ -540,6 +540,8 @@ pulled, and skips itself otherwise. Covered:
 
 See [`docs/adr/`](docs/adr/). A walkthrough in Portuguese for interview study is in
 [`docs/how-it-works.pt-BR.md`](docs/how-it-works.pt-BR.md).
+The case study, with the decisions, the tests behind them, what the evals and reviews found, and the
+known limits, is [`docs/case-study.md`](docs/case-study.md).
 
 ---
 
