@@ -40,6 +40,24 @@ jobs:
       # Integration tests start pgvector/pgvector:pg16 with Testcontainers. Downstream services and
       # the chat model are faked; the real-Ollama test skips itself when no Ollama answers.
       - run: uv run pytest -q
+  evals:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: evals/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src tests
+      # Checks the golden sets against corpus/ and runs the eval code against Testcontainers and
+      # scripted models. The real benchmark needs Ollama and is run locally (see README, Evaluation).
+      - run: uv run pytest -q
   web:
     runs-on: ubuntu-latest
     defaults:

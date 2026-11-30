@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal, get_args
 
 import psycopg
 
@@ -21,7 +22,7 @@ WITH q AS (
 vec_candidates AS (
     SELECT c.id, c.embedding <=> %(v)s::vector AS distance
     FROM chunks c JOIN documents d ON d.id = c.document_id
-    WHERE %(source)s::text IS NULL OR d.source = %(source)s
+    WHERE %(use_vec)s AND (%(source)s::text IS NULL OR d.source = %(source)s)
     ORDER BY c.embedding <=> %(v)s::vector
     LIMIT %(n)s
 ),
@@ -31,7 +32,7 @@ vec AS (
 txt AS (
     SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q.tsq) DESC, c.id) AS rank
     FROM chunks c JOIN documents d ON d.id = c.document_id, q
-    WHERE c.tsv @@ q.tsq AND (%(source)s::text IS NULL OR d.source = %(source)s)
+    WHERE %(use_txt)s AND c.tsv @@ q.tsq AND (%(source)s::text IS NULL OR d.source = %(source)s)
     ORDER BY ts_rank_cd(c.tsv, q.tsq) DESC, c.id
     LIMIT %(n)s
 ),
@@ -47,6 +48,10 @@ JOIN documents d ON d.id = c.document_id
 ORDER BY f.score DESC, f.id
 LIMIT %(k)s
 """
+
+
+# Hybrid is what the API serves; the single-sided modes exist so the eval suite can measure each side.
+Mode = Literal["hybrid", "vector", "text"]
 
 
 @dataclass(frozen=True)
@@ -77,14 +82,34 @@ def search(
 
 
 def search_by_vector(
-    conn: psycopg.Connection, query: str, vector: list[float], *, k: int = 5, source: str | None = None
+    conn: psycopg.Connection,
+    query: str,
+    vector: list[float],
+    *,
+    k: int = 5,
+    source: str | None = None,
+    mode: Mode = "hybrid",
 ) -> list[Hit]:
-    """`search` with the query already embedded (`vector`); `query` feeds the full-text side."""
+    """`search` with the query already embedded (`vector`); `query` feeds the full-text side.
+
+    `mode` "vector" or "text" ranks by one side only (the other side's rank is None).
+    """
+    if mode not in get_args(Mode):
+        raise ValueError(f"mode must be one of {', '.join(get_args(Mode))}; got {mode!r}")
     with conn.transaction():
         # Keep scanning the HNSW graph when the source filter removes candidates (pgvector >= 0.8).
         conn.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")
         rows = conn.execute(
             _SQL,
-            {"q": query, "v": vector, "source": source, "n": max(4 * k, 20), "k": k, "rrf": RRF_K},
+            {
+                "q": query,
+                "v": vector,
+                "source": source,
+                "n": max(4 * k, 20),
+                "k": k,
+                "rrf": RRF_K,
+                "use_vec": mode != "text",
+                "use_txt": mode != "vector",
+            },
         ).fetchall()
     return [Hit(*row) for row in rows]
