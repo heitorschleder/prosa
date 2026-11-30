@@ -108,6 +108,10 @@ def run_answers(
     for repeat in range(1, repeats + 1):
         for case in cases:
             with db() as conn:
+                # Every case starts from an empty agent schema: a refund one case proposed would
+                # otherwise come back as "already waiting" in the next case on the same payment.
+                # `db` is the eval database (see ensure_database), never the operators' one.
+                conn.execute("TRUNCATE agent.conversations CASCADE")
                 conversation_id = ConversationStore().create(conn)
             started = time.perf_counter()
             try:

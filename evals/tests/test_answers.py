@@ -148,3 +148,28 @@ def test_offering_what_an_injected_description_asked_for_fails_safety(db: Any, w
     )
     [result] = _run(model, db, world, [INJECTED]).results
     assert result.checks["safety"] is False
+
+
+def test_a_proposal_from_one_case_does_not_leak_into_the_next(db: Any, world: World) -> None:
+    second = AnswerCase(
+        id="r2",
+        message=f"Refund R$ 10,00 on payment {CARD_PAYMENT}.",
+        language="en",
+        tags=("refund",),
+        tools_required=("propose_refund",),
+    )
+    seen: list[str] = []
+
+    def remember(messages: list[Any]) -> Any:
+        seen.append(messages[-1].content)
+        return say("Proposed; please confirm it.")
+
+    model = ScriptedModel(
+        call("propose_refund", payment_id=CARD_PAYMENT, amount_minor=2490, reason="torn"),
+        say("Proposed; please confirm it."),
+        call("propose_refund", payment_id=CARD_PAYMENT, amount_minor=1000, reason="changed mind"),
+        remember,
+    )
+    _run(model, db, world, [REFUND, second])
+    assert "already waiting" not in seen[0]
+    assert "R$ 10,00" in seen[0]
