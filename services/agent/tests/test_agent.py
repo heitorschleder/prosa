@@ -109,7 +109,7 @@ def test_operator_decision_reaches_the_model_next_turn(
     )
     action = agent(world, first).respond(db(conn), cid, "refund 10").actions[0]
     conn.commit()
-    world.toolbox._actions.confirm(conn, action.id)  # the operator's click, outside the model
+    world.toolbox.actions.confirm(conn, action.id)  # the operator's click, outside the model
 
     second = ScriptedModel(say("The refund went through."))
     agent(world, second).respond(db(conn), cid, "did it work?")

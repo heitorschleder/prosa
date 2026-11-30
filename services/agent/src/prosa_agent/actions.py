@@ -88,6 +88,14 @@ def load_action(conn: psycopg.Connection, action_id: uuid.UUID) -> Action:
     return action
 
 
+def actions_for(conn: psycopg.Connection, conversation_id: uuid.UUID) -> list[Action]:
+    with conn.cursor(row_factory=class_row(Action)) as cur:
+        return cur.execute(
+            f"SELECT {_COLUMNS} FROM agent.actions WHERE conversation_id = %s ORDER BY created_at, id",
+            (conversation_id,),
+        ).fetchall()
+
+
 class ActionStore:
     def __init__(self, vintem: VintemClient, ttl_s: int) -> None:
         self._vintem = vintem

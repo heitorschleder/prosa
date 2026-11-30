@@ -112,6 +112,10 @@ class Toolbox:
         self._actions = actions
         self._refund_limit_minor = refund_limit_minor
 
+    @property
+    def actions(self) -> ActionStore:
+        return self._actions
+
     def specs(self) -> list[ToolSpec]:
         return SPECS
 
