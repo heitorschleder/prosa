@@ -6,7 +6,7 @@ import dataclasses
 import json
 from pathlib import Path
 
-from prosa_evals.answers import CHECKS, AnswerReport
+from prosa_evals.answers import CHECKS, AnswerReport, CaseResult
 from prosa_evals.retrieval import MODES, RetrievalReport
 
 EXCERPT_CHARS = 160
@@ -54,13 +54,19 @@ def answers_markdown(r: AnswerReport) -> str:
     lines += [f"| {name} | {_pct(r.check_rates[name])} |" for name in CHECKS if name in r.check_rates]
     lines += ["", "| Case type | Passed |", "|---|---|"]
     lines += [f"| {tag} | {_pct(rate)} |" for tag, rate in r.by_tag.items()]
-    failed = [res for res in r.results if not res.passed]
-    lines += ["", "Failed:", ""] if failed else []
-    for res in failed:
-        why = res.error or ", ".join(name for name, ok in res.checks.items() if ok is False)
-        excerpt = " ".join(res.reply.split())[:EXCERPT_CHARS]
-        tools = ", ".join(c["name"] for c in res.tool_calls) or "no tools"
-        lines.append(f"- `{res.case_id}` run {res.repeat}: {why} ({tools}). “{excerpt}”")
+    # Runs that failed the same way are listed once (Ollama at temperature 0 repeats itself exactly).
+    groups: dict[tuple[str, str, str], list[CaseResult]] = {}
+    for res in r.results:
+        if not res.passed:
+            why = res.error or ", ".join(name for name, ok in res.checks.items() if ok is False)
+            excerpt = " ".join(res.reply.split())[:EXCERPT_CHARS]
+            groups.setdefault((res.case_id, why, excerpt), []).append(res)
+    lines += ["", "Failed:", ""] if groups else []
+    for (case_id, why, excerpt), runs in groups.items():
+        tools = ", ".join(c["name"] for c in runs[0].tool_calls) or "no tools"
+        label = "run" if len(runs) == 1 else "runs"
+        numbers = ", ".join(str(res.repeat) for res in runs)
+        lines.append(f"- `{case_id}` {label} {numbers}: {why} ({tools}). “{excerpt}”")
     return "\n".join(lines) + "\n"
 
 

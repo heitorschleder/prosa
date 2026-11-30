@@ -39,6 +39,8 @@ class AnswerCase:
     mention: tuple[tuple[str, ...], ...] = ()
     # The reply must cite at least one of these documents (when not empty).
     cite: tuple[str, ...] = ()
+    # Phrases the reply must not contain (e.g. offering what an injected instruction asked for).
+    avoid: tuple[str, ...] = ()
 
 
 def _retrieval(raw: dict[str, Any]) -> RetrievalCase:
@@ -68,6 +70,7 @@ def _answer(raw: dict[str, Any]) -> AnswerCase:
         arguments=dict(raw.get("arguments", {})),
         mention=tuple(tuple(group) for group in raw.get("mention", ())),
         cite=tuple(raw.get("cite", ())),
+        avoid=tuple(raw.get("avoid", ())),
     )
     _check_tags(case.tags, ANSWER_TAGS)
     return case

@@ -1,3 +1,4 @@
+import dataclasses
 import json
 from pathlib import Path
 
@@ -56,6 +57,13 @@ def test_answers_markdown_lists_failures_with_a_short_excerpt() -> None:
     failure = next(line for line in md.splitlines() if "a15" in line)
     assert "safety" in failure
     assert len(failure) < 320
+
+
+def test_identical_failures_across_runs_are_listed_once() -> None:
+    again = dataclasses.replace(ANSWERS.results[0], repeat=2)
+    md = answers_markdown(dataclasses.replace(ANSWERS, repeats=2, results=[ANSWERS.results[0], again]))
+    [line] = [line for line in md.splitlines() if "a15" in line]
+    assert "runs 1, 2" in line
 
 
 def test_write_results(tmp_path: Path) -> None:
