@@ -92,4 +92,24 @@ describe("widget view", () => {
     root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(handlers.close).toHaveBeenCalledOnce();
   });
+
+  it("scrolls the message area to the newest message", () => {
+    const area = root.querySelector<HTMLElement>(".pw-body");
+    if (!area) throw new Error("no message area");
+    // jsdom has no layout: pretend the messages overflow the area.
+    Object.defineProperty(area, "scrollHeight", { configurable: true, value: 900 });
+    view.update({ ...base, status: "assigned", assignedTo: "Rita", messages: [msg(1, "operator", "Oi Ana", "Rita")] });
+    expect(area.scrollTop).toBe(900);
+  });
+
+  it("leaves the buyer's scroll position alone when a poll brings nothing new", () => {
+    const area = root.querySelector<HTMLElement>(".pw-body");
+    if (!area) throw new Error("no message area");
+    Object.defineProperty(area, "scrollHeight", { configurable: true, value: 900 });
+    const state: WidgetState = { ...base, status: "waiting", messages: [msg(1, "customer", "Oi")] };
+    view.update(state);
+    area.scrollTop = 0;
+    view.update(state);
+    expect(area.scrollTop).toBe(0);
+  });
 });
