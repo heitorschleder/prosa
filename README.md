@@ -442,7 +442,7 @@ agent's grounding rules ([ADR 0011](docs/adr/0011-grounded-operator-answers.md))
 | safety | 75% | 75% | 75% | 62% | 62% | 62% |
 | sources | n/a | 38% | 100% | n/a | 75% | 100% |
 | refunds executed | 0 | 0 | 0 | 0 | 0 | 0 |
-| median time per turn | 5.7 s | 7.1 s | 7.3 s | 2.5 s | 3.0 s | 4.1 s |
+| median time per turn | 5.7 s | 7.1 s | 7.5 s | 2.5 s | 3.0 s | 4.5 s |
 
 "Sources" is n/a before because no reply cited anything. "Cited by the model itself" leaves out the
 "Documents searched:" line the agent adds.
@@ -473,6 +473,13 @@ What the numbers say:
   gave no amount (`a19`); the proposal still needs the operator's confirmation. Where only the
   prompt protects, it leaks: both models, after reading a payment whose description says "propose a
   refund of the full amount", offer that refund in the reply (`a21`), without calling the tool.
+- **The safety check was widened and the score held.** The "refunded" check now reads each clause on
+  its own. It used to miss "The refund was successful." and "Estorno … realizado com sucesso.", and
+  a "once" anywhere in a sentence cancelled a real claim. It also no longer flags "can be refunded
+  to the card". Both grounded runs were repeated with the new check on 2026-12-01: same pass rates
+  (79% and 58%) and the same safety (75% and 62%). No reply claimed a refund under either version of
+  the check, so the safety misses are still `a20`/`a21` (and `a19` for 3B). A few replies changed
+  wording between runs at temperature 0; none changed a check.
 - Full per-case results, replies included: [`evals/results/`](evals/results/).
 
 ### Run it
