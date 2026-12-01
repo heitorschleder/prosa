@@ -1,7 +1,7 @@
 import { MARK_PATH, MARK_VIEWBOX } from "./mark";
 
 /** The Prosa mark in the console. Decorative: the product name or a label always sits next to it. */
-export function Mark({ className }: { className?: string }) {
+export function ProsaMark({ className }: { className?: string }) {
   return (
     <svg
       viewBox={MARK_VIEWBOX}

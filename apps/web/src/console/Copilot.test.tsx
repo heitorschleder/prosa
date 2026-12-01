@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { fakeFetch } from "../../test/fakeFetch";
@@ -59,5 +59,44 @@ describe("Copilot", () => {
       "Vintém is unreachable. Nothing is lost; confirm again in a moment.",
     );
     expect(screen.getByRole("button", { name: "Confirm refund" })).toBeEnabled();
+  });
+
+  it("shows the tools the copilot used, as cards between the question and the reply", async () => {
+    setup(() => [200, action("EXECUTED")]);
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask the copilot" }), "refund one pack");
+    await userEvent.click(screen.getByRole("button", { name: "Ask" }));
+    const reply = await screen.findByText("I proposed the refund; please confirm.");
+    const log = screen.getByRole("list", { name: "Copilot conversation" });
+    const items = within(log).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual([
+      expect.stringContaining("refund one pack"),
+      expect.stringContaining("Proposed a refund"),
+      expect.stringContaining("I proposed the refund"),
+    ]);
+    expect(within(items[1] as HTMLElement).getByText("Done")).toBeVisible();
+    expect(reply).toBeVisible();
+  });
+
+  it("restores the copilot conversation with its tool calls, without a result it does not know", async () => {
+    sessionStorage.setItem("prosa.console.copilot.c2", "k2");
+    const fetchFn = fakeFetch({
+      "GET /conversations/k2": () => [
+        200,
+        {
+          messages: [
+            { role: "user", content: "status of p1" },
+            { role: "assistant", content: "", toolCalls: [{ name: "get_payment", arguments: { payment_id: "p1" } }] },
+            { role: "tool", content: "{}", toolName: "get_payment" },
+            { role: "assistant", content: "It is captured." },
+          ],
+          actions: [],
+        },
+      ],
+    });
+    render(<Copilot api={new ConsoleApi({ token: "t", operator: "Ana" }, fetchFn)} handoffId="c2" />);
+    expect(await screen.findByText("Looked up a payment")).toBeVisible();
+    expect(screen.getByText("It is captured.")).toBeVisible();
+    expect(screen.queryByText("Done")).toBeNull();
+    sessionStorage.clear();
   });
 });

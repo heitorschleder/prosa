@@ -1,7 +1,9 @@
-import { Button, Field, LoadError, Notice, StatusBadge, Textarea, type Tone } from "@heitorschleder/trama";
+import { Avatar, Button, Field, Icon, LoadError, Notice, StatusBadge, Textarea, type Tone } from "@heitorschleder/trama";
+import { ArrowLeft, CircleCheck, Hand, SendHorizontal, Undo2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { ApiError, type ConsoleApi, type HandoffDetail } from "./api";
 import { Copilot } from "./Copilot";
+import { ToolCallCard } from "./ToolCallCard";
 import { Transcript } from "./Transcript";
 import { usePoll } from "./usePoll";
 
@@ -69,7 +71,8 @@ export function Conversation({ api, id, pollMs = 2000 }: { api: ConsoleApi; id: 
     <div className="pc-conversation">
       <section className="tr-stack pc-main" aria-labelledby="conv-title">
         <a href="#/" className="pc-back">
-          ← Queue
+          <Icon icon={ArrowLeft} />
+          Queue
         </a>
         <div className="pc-title-row">
           <h1 id="conv-title">Customer conversation</h1>
@@ -77,21 +80,30 @@ export function Conversation({ api, id, pollMs = 2000 }: { api: ConsoleApi; id: 
         </div>
         <p className="tr-muted pc-reason">
           {handoff.reason ? `Reason: ${handoff.reason}` : "The customer has not asked for a person."}
-          {handoff.assignedTo && handoff.status === "assigned" ? ` · With ${handoff.assignedTo}` : ""}
+          {handoff.assignedTo && handoff.status === "assigned" && (
+            <span className="pc-person">
+              <span aria-hidden="true">·</span>
+              <Avatar name={handoff.assignedTo} size="sm" decorative />
+              With {handoff.assignedTo}
+            </span>
+          )}
         </p>
         <div className="pc-actions">
           {handoff.status === "waiting" && (
             <Button variant="primary" disabled={busy} onClick={() => void run(() => api.claim(id))}>
+              <Icon icon={Hand} />
               Claim
             </Button>
           )}
           {mine && (
             <Button disabled={busy} onClick={() => void run(() => api.release(id))}>
+              <Icon icon={Undo2} />
               Return to queue
             </Button>
           )}
           {(mine || handoff.status === "waiting") && (
             <Button disabled={busy} onClick={() => void run(() => api.close(id))}>
+              <Icon icon={CircleCheck} />
               Close conversation
             </Button>
           )}
@@ -102,11 +114,10 @@ export function Conversation({ api, id, pollMs = 2000 }: { api: ConsoleApi; id: 
         {toolCalls.length > 0 && (
           <details className="pc-tools">
             <summary>What the assistant looked up ({toolCalls.length})</summary>
-            <ul>
+            <ul className="pc-tool-list">
               {toolCalls.map((call, i) => (
                 <li key={i}>
-                  <code>{call.name}</code> <code className="pc-args">{JSON.stringify(call.arguments)}</code>
-                  {call.isError ? " — failed" : ""}
+                  <ToolCallCard call={call} />
                 </li>
               ))}
             </ul>
@@ -132,6 +143,7 @@ export function Conversation({ api, id, pollMs = 2000 }: { api: ConsoleApi; id: 
             </Field>
             <div>
               <Button type="submit" variant="primary" disabled={!mine || busy || !text.trim()}>
+                <Icon icon={SendHorizontal} />
                 Send reply
               </Button>
             </div>

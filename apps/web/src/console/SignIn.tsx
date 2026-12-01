@@ -1,5 +1,7 @@
-import { Button, Field, Input, Notice } from "@heitorschleder/trama";
+import { Button, Field, Icon, Input, Notice } from "@heitorschleder/trama";
+import { LogIn } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { ProsaMark } from "../brand/ProsaMark";
 import { ApiError, ConsoleApi, type Session } from "./api";
 
 export function SignIn({
@@ -37,6 +39,9 @@ export function SignIn({
 
   return (
     <section className="tr-stack pc-signin" aria-labelledby="signin-title">
+      <span className="pc-logo pc-logo--lg">
+        <ProsaMark className="pc-mark" />
+      </span>
       <h1 id="signin-title">Sign in to the support console</h1>
       <p className="tr-muted">
         Sandbox: operators share one token, and names are not verified. Your name is shown to the customer when you
@@ -56,6 +61,7 @@ export function SignIn({
         </Field>
         <div>
           <Button type="submit" variant="primary" disabled={checking}>
+            <Icon icon={LogIn} />
             {checking ? "Checking…" : "Sign in"}
           </Button>
         </div>
