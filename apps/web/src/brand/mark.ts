@@ -1,6 +1,7 @@
 /**
- * The Prosa mark: a "P" whose bowl is a speech bubble, its tail running back into the stem. Drawn
- * as an outline on a 24 px grid so it sits with the lucide icons (same stroke, round caps).
+ * The Prosa mark: a "P" monogram whose bowl closes with a short diagonal back into the stem. Drawn
+ * as an outline on a 24 px grid with round caps, like the lucide icons it sits next to; shown white
+ * on the wine accent (assistant avatar, console logo).
  */
 export const MARK_VIEWBOX = "0 0 24 24";
 export const MARK_PATH = "M7 21V4h6a5.5 5.5 0 0 1 0 11h-2.5L7 18";

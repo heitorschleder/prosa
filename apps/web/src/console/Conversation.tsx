@@ -82,7 +82,6 @@ export function Conversation({ api, id, pollMs = 2000 }: { api: ConsoleApi; id: 
           {handoff.reason ? `Reason: ${handoff.reason}` : "The customer has not asked for a person."}
           {handoff.assignedTo && handoff.status === "assigned" && (
             <span className="pc-person">
-              <span aria-hidden="true">·</span>
               <Avatar name={handoff.assignedTo} size="sm" decorative />
               With {handoff.assignedTo}
             </span>

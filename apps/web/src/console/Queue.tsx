@@ -98,7 +98,7 @@ export function Queue({ api, pollMs = 5000 }: { api: ConsoleApi; pollMs?: number
                   Unanswered
                 </th>
                 <th scope="col">Assigned to</th>
-                <th scope="col">
+                <th scope="col" className="pc-open">
                   <span className="tr-visually-hidden">Open</span>
                 </th>
               </tr>
