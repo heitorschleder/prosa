@@ -158,3 +158,10 @@ def test_strip_sources_removes_only_the_agent_line() -> None:
     reply = "Backoff [vintem/README.md].\n\nDocuments searched: [vintem/adr/0007-webhooks.md]"
     assert strip_sources(reply) == "Backoff [vintem/README.md]."
     assert strip_sources("No line here.") == "No line here."
+
+
+def test_cited_paths_include_the_openapi_document() -> None:
+    assert cited_paths("See [vintem/openapi/payments.json] and vintem/sdk/README.md.") == {
+        "vintem/openapi/payments.json",
+        "vintem/sdk/README.md",
+    }

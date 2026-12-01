@@ -63,3 +63,10 @@ def test_drop_unsearched_citations_leaves_other_brackets_alone() -> None:
 def test_drop_unsearched_citations_catches_any_bracketed_markdown_path() -> None:
     reply = "Not refunded yet.\n\n[track_order/vintem/adr/0003-payment-status.md]"
     assert drop_unsearched_citations(reply, []) == "Not refunded yet."
+
+
+def test_drop_unsearched_citations_covers_the_openapi_document() -> None:
+    # The corpus holds one JSON document (Vintém's OpenAPI); an invented one is dropped too.
+    api = "vintem/openapi/payments.json"
+    reply = f"Use POST /payments/{{id}}/void [{api}] [vintem/openapi/refunds.json]."
+    assert drop_unsearched_citations(reply, [api]) == f"Use POST /payments/{{id}}/void [{api}]."

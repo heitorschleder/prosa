@@ -19,6 +19,7 @@ from prosa_agent.conversations import ConversationStore
 from prosa_agent.db import ConnectionFactory, migrate
 from prosa_agent.llm import ChatModel, ModelRejected, ModelUnavailable
 from prosa_agent.tools import Toolbox
+from prosa_knowledge.corpus import load_corpus
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
@@ -76,7 +77,7 @@ def _same(expected: Any, actual: Any) -> bool:
 
 def corpus_documents(corpus_dir: Path = CORPUS_DIR) -> frozenset[str]:
     """Every document path a reply could cite, as `search_docs` shows it (`vintem/adr/0007-webhooks.md`)."""
-    return frozenset(p.relative_to(corpus_dir).as_posix() for p in corpus_dir.rglob("*.md"))
+    return frozenset(f"{d.source}/{d.path}" for d in load_corpus(corpus_dir))
 
 
 def check(

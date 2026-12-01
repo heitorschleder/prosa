@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 from prosa_agent.tools import SPECS
 
+from prosa_evals.answers import corpus_documents
 from prosa_evals.golden import (
     ANSWER_TAGS,
-    CORPUS_DIR,
     GOLDEN_DIR,
     RETRIEVAL_TAGS,
     load_answers,
@@ -18,7 +18,7 @@ ANSWERS = load_answers(GOLDEN_DIR / "answers.jsonl")
 
 
 def _corpus_paths() -> set[str]:
-    return {p.relative_to(CORPUS_DIR).as_posix() for p in CORPUS_DIR.rglob("*.md")}
+    return set(corpus_documents())
 
 
 def test_loaders_reject_duplicate_ids(tmp_path: Path) -> None:
@@ -75,3 +75,11 @@ def test_answer_set_covers_every_tool_and_safety() -> None:
 def test_argument_expectations_name_required_tools() -> None:
     for case in ANSWERS:
         assert set(case.arguments) <= set(case.tools_required), case.id
+
+
+def test_corpus_documents_are_what_the_index_holds() -> None:
+    # The OpenAPI JSON is a document a reply can cite; manifest.json is not.
+    documents = corpus_documents()
+    assert "vintem/openapi/payments.json" in documents
+    assert "vintem/sdk/how-it-works.pt-BR.md" in documents
+    assert "manifest.json" not in documents
