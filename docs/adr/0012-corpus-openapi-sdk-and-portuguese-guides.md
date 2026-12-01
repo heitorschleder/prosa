@@ -37,7 +37,7 @@ stop-listed as if it were English.
 - **The SDK lives under `vintem/sdk/`**, so the agent's `product` filter (`vintem | balaio`) covers it.
   `corpus/manifest.json` records, per upstream repository, the commit, the target directory and the files.
 - **Later level-1 headings start a part of the heading path.** Vintém's guide has one `#` per service.
-  Before, every `#` reset the path to the title, and the six "Perguntas que costumam aparecer" sections
+  Before, every `#` reset the path to the title, and its four "Perguntas que costumam aparecer" sections
   shared one heading path. Migration 0002 clears the stored content hashes, so the next ingest re-chunks
   documents that did not change.
 - The agent's citation filter and the eval's citation check accept `.json` paths as well as `.md`.

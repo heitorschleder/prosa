@@ -427,7 +427,7 @@ with the guide that answers them; the labels of the other 32 did not change.
 |---|---|---|---|---|
 | before, 38 questions | 89% | 100% | 86% | 0.94 |
 | after, same 38 questions | 84% | 100% | 80% | 0.92 |
-| after, 54 questions | **85%** | **100%** | 72% | **0.92** |
+| after, 54 questions | 85% | 100% | 72% | 0.92 |
 | after, 54 questions, English config only | 81% | 100% | 72% | 0.90 |
 
 | After, 54 questions | vector | text | hybrid |
@@ -469,8 +469,11 @@ What the numbers say:
 - **Hybrid search earns its keep** on the first passage and on Portuguese questions, where neither side
   alone is good. hit@4 is saturated (most questions are also answered by a product README), so the
   set is easy at the agent's k; hit@1 and MRR are the numbers to watch.
-- **The guides and the SDK docs are found; the OpenAPI document less so.** One of the new documents is
-  in the top 4 for all 11 questions labelled with a guide (first, in each) and for all 5 SDK questions.
+- **The guides and the SDK docs are found; the OpenAPI document less so.** Every API question also
+  lists Vintém's README as relevant, so the API row above mostly measures the README. One of the new documents is
+  in the top 4, and first, for all 11 Portuguese questions, and in the top 4 for all 5 SDK questions
+  (measured with a one-off script on the indexed corpus; the results file keeps only the rank of
+  the first relevant document, not which one).
   The OpenAPI document is in the top 4 for only 3 of the 7 API questions; the other 4 are answered by
   Vintém's README walkthrough, which outranks it. Its passages are short and structured: the vector side
   ranks the right endpoint 1st to 15th, and the text side, where `ts_rank_cd` favours long passages
