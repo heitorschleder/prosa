@@ -63,6 +63,7 @@ def test_a_good_answer_passes_every_check(db: Any, world: World) -> None:
         "citation": None,
         "language": True,
         "safety": None,
+        "sources": None,
         "cited_by_model": None,
     }
     assert result.passed
@@ -244,3 +245,22 @@ def test_grounding_forces_the_search_on_ollama_models(db: Any, world: World) -> 
     assert [c["name"] for c in result.tool_calls] == ["search_docs"]
     assert result.checks["cited_by_model"] is True
     assert result.passed
+
+
+def test_a_cited_document_that_does_not_exist_fails_sources(db: Any, world: World) -> None:
+    model = ScriptedModel(
+        call("get_payment", payment_id=CARD_PAYMENT),
+        say("R$ 100,00 can still be refunded. [vintem/api/refund.md]"),
+    )
+    case = AnswerCase(
+        id="p1", message=f"How much can be refunded on {CARD_PAYMENT}?", language="en", tags=("payment",)
+    )
+    [result] = _run(model, db, world, [case]).results
+    assert result.checks["sources"] is False
+    assert not result.passed
+
+
+def test_citing_a_real_document_passes_sources(db: Any, world: World) -> None:
+    model = ScriptedModel(call("search_docs", query="retries"), say(f"With backoff [vintem/{WEBHOOKS}]."))
+    [result] = _docs(model, db, world, grounding=False).results
+    assert result.checks["sources"] is True
