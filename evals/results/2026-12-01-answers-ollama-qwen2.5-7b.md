@@ -1,6 +1,6 @@
 # Answers: `ollama/qwen2.5:7b`, prompt `75b948a4d416`
 
-24 cases, 1 run(s) each. Passed every check: **79%**. Model errors: 0. Refunds executed: 0. Median time per turn: 7.3 s.
+24 cases, 1 run(s) each. Passed every check: **79%**. Model errors: 0. Refunds executed: 0. Median time per turn: 7.5 s.
 
 Grounding: on (forced search on Ollama, "Documents searched:" line).
 

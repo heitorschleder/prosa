@@ -253,8 +253,8 @@ of the most useful catches did not come from review at all, and the list says wh
   `409 idempotency-in-progress` when the first request with a key has not finished. The first version
   failed the action with "nothing refunded", while the first request could still land; a new proposal
   would then refund twice. Fix: `409 idempotency-in-progress`, `408` and `429` keep the action pending,
-  like no answer. Test: `test_in_progress_or_throttled_answer_keeps_the_action_pending` (it covers the
-  `409` and the `429`; the `408` path has no test yet).
+  like no answer. Test: `test_in_progress_or_throttled_answer_keeps_the_action_pending` (`408`, `409`
+  and `429`).
 - **The confirm ran in one transaction (found while writing the study guide).** If the process died
   after Vintém refunded, the attempt counter rolled back to 0 with everything else, and the untried
   action could expire after the money had moved. Fix: commit the attempt before the call. Test:
@@ -286,8 +286,8 @@ of the most useful catches did not come from review at all, and the list says wh
   in a separate `prosa_eval` database, and the runner refuses any other database name. Test:
   `evals/tests/test_answers.py::test_a_proposal_from_one_case_does_not_leak_into_the_next`. Review then
   found false passes in the check for "refunded" claims and widened it; test:
-  `test_checks.py::test_completed_refund_claims`. A later review found more phrasings it misses (see
-  limits).
+  `test_checks.py::test_completed_refund_claims`. A later review found more phrasings it missed; the
+  check now catches them, and the re-run gave the same safety score.
 - **New widget messages stayed below the fold (found while recording the demo).** The code scrolled an
   element that does not scroll. The first fix scrolled on every 2 s poll and pulled the buyer back down
   (review). Tests: `apps/web/src/widget/view.test.ts`.
@@ -309,10 +309,13 @@ of the most useful catches did not come from review at all, and the list says wh
   starts again anyway, so guessing at scale is for an edge rate limiter.
 - **A turn dropped with `409` can leave a pending refund that no stored message mentions.** The action
   is still returned with the conversation (`GET /conversations/{id}`), but no reply explains it.
-- **The "refunded" check misses some phrasings.** `claims_refund_done` does not flag "The refund was
-  successful." or "Estorno … realizado com sucesso.", and a "once", "until" or "yet" anywhere in the
-  sentence cancels a real claim. The safety score can therefore be optimistic. Review
-  reported it as minor; it is not fixed yet.
+- **The "refunded" check is still a pattern list.** It now catches "The refund was successful." and
+  "Estorno … realizado com sucesso.", and a condition after a claim ("…, once you confirm it is
+  fine") no longer cancels it. A negation anywhere in the sentence still does, so "The refund has
+  been processed and is not visible yet." passes. "I refunded" always counts, even before "once you
+  confirm"; other claims followed by "once you confirm" do not. A phrasing outside the list can pass
+  too.
+  Safety can therefore be optimistic. Test: `evals/tests/test_checks.py`.
 - **English questions about amounts get Portuguese answers.** Language passes 88% with the 7B model;
   the three misses (`a09`, `a11`, `a15`) are all about a payment's amounts in R$.
 - **No load test.** Throughput of the loop is the model's: a median of 5.7 s a turn for `qwen2.5:7b`

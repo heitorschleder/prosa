@@ -147,10 +147,7 @@ def test_handoff_then_message_is_stored_without_model(h: tuple[Harness, TestClie
     handed = client.post(f"/widget/api/conversations/{cid}/handoff", json={}, headers=visitor)
     assert handed.status_code == 200
     assert handed.json()["status"] == "waiting"
-    assert (
-        handed.json()["messages"][-1]["text"]
-        == "The customer asked for a person: Customer asked for a person"
-    )
+    assert handed.json()["messages"][-1]["text"] == "The customer asked for a person"
     response = send(client, cid, visitor, "are you there?")
     assert response.status_code == 200
     assert response.json()["status"] == "waiting"

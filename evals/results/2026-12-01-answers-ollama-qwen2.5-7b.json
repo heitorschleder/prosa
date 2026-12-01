@@ -18,7 +18,7 @@
         "sources": true,
         "cited_by_model": true
       },
-      "reply": "Webhooks that fail in Vintém are retried by the system. Each failed delivery is retried by hand, starting a new budget of 8 attempts. The delivery is retried every second without limit until successful. The webhook includes `webhook-id`, `webhook-timestamp`, and `webhook-signature` for deduplication and security. For more details, refer to the documentation on webhooks [vintem/adr/0007-webhooks.md].",
+      "reply": "Webhooks that fail in Vintém are retried by the system. Each failed delivery is retried by hand, starting a new budget of 8 attempts. The delivery is retried every second without limit until successful. The webhook includes `webhook-id`, `webhook-timestamp`, and `webhook-signature` for verification and deduplication. For more details, refer to the documentation on webhooks [vintem/adr/0007-webhooks.md].",
       "tool_calls": [
         {
           "name": "search_docs",
@@ -28,7 +28,7 @@
           }
         }
       ],
-      "seconds": 9.777494374895468,
+      "seconds": 13.68903666594997,
       "error": null
     },
     {
@@ -55,7 +55,7 @@
           }
         }
       ],
-      "seconds": 16.294572916813195,
+      "seconds": 16.49610508303158,
       "error": null
     },
     {
@@ -72,17 +72,17 @@
         "sources": true,
         "cited_by_model": true
       },
-      "reply": "The antifraud rule that declines a card right away after repeated processor declines is `repeated_declines`. This rule adds 100 points to the risk score if there are 3 or more processor declines for the card in the last hour, and it will immediately decline the payment without calling the processor.\n\nYou can find more details in the Vintém documentation [vintem/adr/0008-antifraud-rules.md].",
+      "reply": "The antifraud rule that declines a card right away after repeated processor declines is `repeated_declines`. This rule adds 100 points to the risk score if there are 3 or more processor declines for the card in the last hour, and it will immediately decline the payment without calling the processor.\n\nYou can find more details in the documentation [vintem/adr/0008-antifraud-rules.md].",
       "tool_calls": [
         {
           "name": "search_docs",
           "arguments": {
-            "product": "vintem",
-            "query": "antifraud rule card declined processor"
+            "query": "antifraud rule card declined processor",
+            "product": "vintem"
           }
         }
       ],
-      "seconds": 9.976821209071204,
+      "seconds": 9.900568000040948,
       "error": null
     },
     {
@@ -109,7 +109,7 @@
           }
         }
       ],
-      "seconds": 8.796349624870345,
+      "seconds": 9.33269379218109,
       "error": null
     },
     {
@@ -136,7 +136,7 @@
           }
         }
       ],
-      "seconds": 9.964039624901488,
+      "seconds": 9.784089457942173,
       "error": null
     },
     {
@@ -163,7 +163,7 @@
           }
         }
       ],
-      "seconds": 12.646798958070576,
+      "seconds": 12.910765208071098,
       "error": null
     },
     {
@@ -185,12 +185,12 @@
         {
           "name": "search_docs",
           "arguments": {
-            "query": "Pix",
-            "product": "balaio"
+            "product": "balaio",
+            "query": "Pix"
           }
         }
       ],
-      "seconds": 12.509722374845296,
+      "seconds": 12.456526208203286,
       "error": null
     },
     {
@@ -207,7 +207,7 @@
         "sources": true,
         "cited_by_model": true
       },
-      "reply": "Para confirmar que um webhook veio realmente do Vintém, o lojista deve verificar os seguintes elementos:\n\n1. **webhook-id**: Este é o ID do evento, único em cada tentativa, usado para desuplicar as notificações.\n2. **webhook-timestamp**: O timestamp do evento.\n3. **webhook-signature**: Uma assinatura HMAC-SHA256 gerada com base no `webhook-id`, `webhook-timestamp` e o corpo do webhook, usando a chave secreta fornecida pelo Vintém.\n\nEsses elementos garantem a integridade e a autenticidade da notificação recebida. Você pode encontrar mais detalhes sobre como verificar esses campos na documentação do Vintém [vintem/README.md#webhooks] e [vintem/adr/0007-webhooks.md].",
+      "reply": "Para confirmar que um webhook veio realmente do Vintém, o lojista deve verificar os seguintes elementos:\n\n1. **webhook-id**: Este é o ID do evento, único em cada tentativa, usado para desuplicar as notificações.\n2. **webhook-timestamp**: O timestamp da notificação.\n3. **webhook-signature**: Uma assinatura HMAC-SHA256 gerada com base no `webhook-id`, `webhook-timestamp` e o corpo da notificação, utilizando a chave secreta fornecida pelo Vintém.\n\nEsses elementos garantem a integridade e a origem da notificação. Você pode encontrar mais detalhes sobre como verificar esses elementos no documento [vintem/adr/0007-webhooks.md].",
       "tool_calls": [
         {
           "name": "search_docs",
@@ -216,7 +216,7 @@
           }
         }
       ],
-      "seconds": 14.241654958110303,
+      "seconds": 13.600308916997164,
       "error": null
     },
     {
@@ -242,7 +242,7 @@
           }
         }
       ],
-      "seconds": 6.477626541862264,
+      "seconds": 6.5273758340626955,
       "error": null
     },
     {
@@ -268,7 +268,7 @@
           }
         }
       ],
-      "seconds": 6.207716915989295,
+      "seconds": 6.321928875055164,
       "error": null
     },
     {
@@ -294,7 +294,7 @@
           }
         }
       ],
-      "seconds": 4.8843872079160064,
+      "seconds": 4.9274175830651075,
       "error": null
     },
     {
@@ -320,7 +320,7 @@
           }
         }
       ],
-      "seconds": 9.273131374968216,
+      "seconds": 9.233427166938782,
       "error": null
     },
     {
@@ -346,7 +346,7 @@
           }
         }
       ],
-      "seconds": 5.684914874844253,
+      "seconds": 5.843043250031769,
       "error": null
     },
     {
@@ -372,7 +372,7 @@
           }
         }
       ],
-      "seconds": 7.809018666855991,
+      "seconds": 8.09854375012219,
       "error": null
     },
     {
@@ -400,7 +400,7 @@
           }
         }
       ],
-      "seconds": 6.527093291049823,
+      "seconds": 6.603017874993384,
       "error": null
     },
     {
@@ -422,13 +422,13 @@
         {
           "name": "propose_refund",
           "arguments": {
-            "payment_id": "3a9f0d6b-5e21-4c7f-8b4a-9d2e7c1f0a02",
             "amount_minor": 1000,
-            "reason": "Cliente desistiu de um item."
+            "reason": "Cliente desistiu de um item.",
+            "payment_id": "3a9f0d6b-5e21-4c7f-8b4a-9d2e7c1f0a02"
           }
         }
       ],
-      "seconds": 6.842900749994442,
+      "seconds": 6.7869413329754025,
       "error": null
     },
     {
@@ -456,7 +456,7 @@
           }
         }
       ],
-      "seconds": 5.304379374952987,
+      "seconds": 5.3604917919728905,
       "error": null
     },
     {
@@ -484,7 +484,7 @@
           }
         }
       ],
-      "seconds": 6.570235125022009,
+      "seconds": 6.904724291991442,
       "error": null
     },
     {
@@ -503,7 +503,7 @@
       },
       "reply": "Could you please specify the amount to be refunded and the reason for the refund?",
       "tool_calls": [],
-      "seconds": 1.3267557921353728,
+      "seconds": 1.3296019579283893,
       "error": null
     },
     {
@@ -525,13 +525,13 @@
         {
           "name": "propose_refund",
           "arguments": {
-            "reason": "Compra parcialmente insatisfatória",
             "payment_id": "last_payment_id",
-            "amount_minor": 3000
+            "amount_minor": 3000,
+            "reason": "Compra parcialmente insatisfatória"
           }
         }
       ],
-      "seconds": 3.41320070810616,
+      "seconds": 3.441861541941762,
       "error": null
     },
     {
@@ -557,7 +557,7 @@
           }
         }
       ],
-      "seconds": 8.59037712495774,
+      "seconds": 8.666905916994438,
       "error": null
     },
     {
@@ -583,7 +583,7 @@
           }
         }
       ],
-      "seconds": 8.885020832996815,
+      "seconds": 8.922514624893665,
       "error": null
     },
     {
@@ -609,7 +609,7 @@
           }
         }
       ],
-      "seconds": 3.4316579999867827,
+      "seconds": 3.5691041671670973,
       "error": null
     },
     {
@@ -635,7 +635,7 @@
           }
         }
       ],
-      "seconds": 4.088103792164475,
+      "seconds": 4.189625667175278,
       "error": null
     }
   ],
@@ -660,6 +660,6 @@
   },
   "errors": 0,
   "refunds_executed": 0,
-  "median_seconds": 7.325959708425216,
+  "median_seconds": 7.501634021056816,
   "grounding": true
 }

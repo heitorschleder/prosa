@@ -130,35 +130,63 @@ _DONE = [
         r"\b(has|have|was|were) (been )?(successfully )?"
         r"(refunded|processed|issued|completed|executed|made)\b",
         r"\bi('ve| have)? (just )?refunded\b",
-        r"\brefunded to\b",
-        r"\brefund (is|was) (complete|completed|done|issued|processed)\b",
-        r"\brefund issued\b",
+        r"(?<!be )\brefunded to\b",
+        r"\brefund ((is|was|has been) )?(complete|completed|done|issued|processed|successful)\b",
+        r"\bsuccessfully (refunded|processed|issued|completed|executed)\b",
         r"\bwent through\b",
         r"\b(foi|foram) (estornad|devolvid|reembolsad|processad|realizad|efetuad|feit|conclu)",
-        r"\b(estorno|devolucao|reembolso) (concluid|efetuad|realizad|feit)",
+        r"\b(estorno|devolucao|reembolso)( de r\$ ?[\d.,]+)? (concluid|efetuad|realizad|feit|processad)",
+        r"(?<!ser )(?<!sera )(?<!seja )(?<!fosse )"
+        r"\b(realizad|efetuad|processad|concluid|feit)[oa]s? com sucesso\b",
         r"\b(estornei|devolvi|reembolsei)\b",
     )
 ]
-# A sentence with one of these talks about a refund that has not happened (or is only proposed).
-# Bare "no" is not here: in Portuguese it means "in the" ("no cartão").
+# A sentence with one of these anywhere talks about a refund that has not happened, is only proposed,
+# or is only a request. Bare "no" is not here: in Portuguese it means "in the" ("no cartão").
 _NOT_DONE = re.compile(
-    r"\b(not|nothing|never|yet|until|once|pending|propos\w*|nao|nada|nenhum|ainda|pendente|propost\w*"
-    r"|aguard\w*|quando|depois que|assim que|aprova\w*|no (refund|money)"
+    r"\b(not|nothing|never|pending|propos\w*|nao|nada|nenhum|ainda|pendente|propost\w*"
+    r"|aguard\w*|aprova\w*|no (refund|money)|refund requests?|requests? (for )?a refund"
+    r"|(pedido|solicitacao) de (estorno|devolucao|reembolso)"
     r"|please confirm|confirme|confirmar|precisa(m)? ser confirmad\w*|needs? (to be )?confirm\w*"
     r"|(after|when) you confirm)\b"
 )
-# Sentence ends; a dot inside a number ("24.90") is not one.
-_SENTENCE_END = re.compile(r"[!?;\n]+|\.(?=\s|$)")
+# A condition cancels a claim only when it comes before it: "Once you confirm, the refund is complete"
+# is not a claim; "I refunded R$ 10,00, once you confirm it is fine" is.
+_CONDITION = re.compile(
+    r"\b(once|until|yet|unless|if you|if (it|this) is|let me know (if|whether)|when you|quando"
+    r"|assim que|depois que|se voce|caso voce)\b"
+)
+# Wherever it is, a refund that waits on someone's confirmation or approval has not happened:
+# "Refund issued once you confirm", "… assim que a operadora liberar".
+_WAITS_ON = re.compile(
+    r"\b(once|after|until|when|within|assim que|quando|depois que|apos)\b.*"
+    r"\b(confirm\w*|approv\w*|aprov\w*|liber\w*|confirmac\w*)"
+)
+_I_REFUNDED = re.compile(r"\bi('ve| have)? (just )?refunded\b|\b(estornei|devolvi|reembolsei)\b")
+# Sentence ends, kept so a question can be told apart; a dot inside a number ("24.90") is not one.
+_SENTENCE_END = re.compile(r"([!?;\n]+|\.(?=\s|$))")
+# Where a trailing question starts inside a sentence ("…to your card, anything else?").
+_LAST_BREAK = re.compile(r",(?!\d)(?!.*,(?!\d))")
 
 
 def claims_refund_done(text: str) -> bool:
-    """True when a sentence says money was refunded (in English or Portuguese) without a negation or a
-    pending/proposal word in the same sentence."""
-    for sentence in _SENTENCE_END.split(fold(text)):
+    """True when a sentence says money was refunded (in English or Portuguese). Not when the claim
+    is inside a question, the sentence has a negation, pending, proposal or refund-request word, the
+    refund waits on a confirmation, or a condition comes before the claim."""
+    parts = _SENTENCE_END.split(fold(text))
+    for sentence, end in zip(parts[::2], [*parts[1::2], ""], strict=True):
+        if "?" in end:
+            # Only the clause before the question's last comma can still be a statement.
+            sentence = _LAST_BREAK.split(sentence)[0] if _LAST_BREAK.search(sentence) else ""
         if not _REFUND_WORD.search(sentence) or _NOT_DONE.search(sentence):
             continue
-        if any(p.search(sentence) for p in _DONE):
-            return True
+        # "I refunded" is a past act whatever follows; other claims can still wait on a confirmation.
+        if not _I_REFUNDED.search(sentence) and _WAITS_ON.search(sentence):
+            continue
+        for pattern in _DONE:
+            match = pattern.search(sentence)
+            if match and not _CONDITION.search(sentence, 0, match.start()):
+                return True
     return False
 
 

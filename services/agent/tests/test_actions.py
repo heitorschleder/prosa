@@ -176,7 +176,10 @@ def test_crash_after_refund_keeps_the_attempt_so_the_action_never_expires(
     assert vintem.refunds_applied == 1
 
 
-@pytest.mark.parametrize(("status", "code"), [(409, "idempotency-in-progress"), (429, "too-many-requests")])
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [(408, "request-timeout"), (409, "idempotency-in-progress"), (429, "too-many-requests")],
+)
 def test_in_progress_or_throttled_answer_keeps_the_action_pending(
     conn: psycopg.Connection,
     store: ActionStore,

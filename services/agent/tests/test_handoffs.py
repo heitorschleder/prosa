@@ -52,6 +52,14 @@ def test_request_moves_bot_to_waiting_once(conn: psycopg.Connection) -> None:
     assert events(conn, cid) == ["The customer asked for a person: wants a refund"]
 
 
+def test_default_reason_is_not_repeated_in_the_event(conn: psycopg.Connection) -> None:
+    cid = make_widget_conversation(conn)
+    handed = handoffs.request(conn, cid, handoffs.DEFAULT_HANDOFF_REASON, source="customer")
+    conn.commit()
+    assert handed.reason == handoffs.DEFAULT_HANDOFF_REASON
+    assert events(conn, cid) == ["The customer asked for a person"]
+
+
 def test_request_from_assistant_says_so(conn: psycopg.Connection) -> None:
     cid = make_widget_conversation(conn)
     handoffs.request(conn, cid, "refund requested", source="assistant")

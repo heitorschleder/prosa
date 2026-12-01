@@ -115,7 +115,7 @@ export async function startHandoff(text: string): Promise<string> {
   const widget = `${AGENT_URL}/widget/api/conversations`;
   const { id, token } = await call<{ id: string; token: string }>("POST", widget);
   const visitor = { Authorization: `Bearer ${token}` };
-  await call("POST", `${widget}/${id}/handoff`, { reason: "Customer asked for a person" }, visitor);
+  await call("POST", `${widget}/${id}/handoff`, {}, visitor);
   await call("POST", `${widget}/${id}/messages`, { text }, visitor);
   return id;
 }
