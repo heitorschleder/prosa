@@ -29,9 +29,10 @@ R$ 24,90 refund, and confirms the refund. Vintém refunds it, and she closes the
 
 Both are recorded by Playwright against the real stacks: Prosa with `qwen2.5:7b` on the host's
 Ollama, Balaio and Vintém. Answers come from the model in real time, about 15 s a turn. Each run makes
-its own sample order, paid by Pix through Vintém's sandbox bank. Balaio's storefront does not embed
-the widget, so the demo adds the one script tag a merchant would. To record them again, with the three
-stacks up and ffmpeg installed:
+its own sample order, paid by Pix through Vintém's sandbox bank. Balaio's storefront embeds the widget
+when its web container has `PROSA_WIDGET_URL=http://127.0.0.1:8611/widget/widget.js` (Balaio's ADR
+0014; [vitrine](https://github.com/heitorschleder/vitrine) sets it when it starts both). To record them
+again, with the three stacks up that way and ffmpeg installed:
 
 ```bash
 cd apps/web
@@ -300,7 +301,8 @@ Every agent route except `/health`, the widget's API and the static widget and c
 
 With the stack up, the agent serves the widget at <http://127.0.0.1:8611/widget/widget.js> and the
 console at <http://127.0.0.1:8611/console/> (sign in with any name and the operator token,
-`sandbox-operator-token` by default). To embed the widget in a page, Balaio's storefront included:
+`sandbox-operator-token` by default). Balaio's storefront loads it on its shop pages when started with
+`PROSA_WIDGET_URL` set to the address below. To embed the widget in any other page:
 
 ```html
 <script src="http://127.0.0.1:8611/widget/widget.js" defer></script>
