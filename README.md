@@ -192,6 +192,11 @@ The agent acts on Vintém and Balaio running on the host. Start them from their 
 elsewhere. Without them the agent still answers documentation questions, and says the other services
 are unavailable.
 
+[vitrine](https://github.com/heitorschleder/vitrine) does all of this in one command: `./demo up assist`
+starts Vintém, Balaio and Prosa from clones next to it and wires them together. It uses the host's
+Ollama when one answers on `localhost:11434` and `OLLAMA_URL` is unset, creates sample payments and
+orders, and prints a question about one of the orders to ask Prosa.
+
 ### Search
 
 ```bash
