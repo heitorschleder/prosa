@@ -39,3 +39,14 @@ def sources_line(reply: str, paths: list[str], limit: int = 3) -> str | None:
     if not paths or any(path in reply for path in paths):
         return None
     return f"{SOURCES_PREFIX} " + ", ".join(f"[{path}]" for path in paths[:limit])
+
+
+_CITATION = re.compile(r"\s*\[((?:vintem|balaio)/[^\]\s]+?\.md)\]")
+
+
+def drop_unsearched_citations(reply: str, paths: Iterable[str]) -> str:
+    """The reply without bracketed citations of documents no search returned. A 7B model, asked to
+    cite, also cites documents it made up ([vintem/api/refund.md] after a payment lookup); a source the
+    operator cannot open is worse than none."""
+    known = set(paths)
+    return _CITATION.sub(lambda m: m.group(0) if m.group(1) in known else "", reply)

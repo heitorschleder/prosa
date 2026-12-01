@@ -17,7 +17,7 @@ from prosa_agent.actions import Action, load_action
 from prosa_agent.conversations import ConversationStore
 from prosa_agent.customer_tools import PROMISE_REASON, promises_a_person
 from prosa_agent.db import ConnectionFactory
-from prosa_agent.grounding import has_id, searched_paths, sources_line
+from prosa_agent.grounding import drop_unsearched_citations, has_id, searched_paths, sources_line
 from prosa_agent.handoffs import Handoff
 from prosa_agent.llm import ChatMessage, ChatModel, ToolCall, ToolSpec
 from prosa_agent.prompts import SYSTEM
@@ -158,10 +158,14 @@ class Agent:
             reply = ChatMessage(role="assistant", content=LIMIT_REPLY)
             new.append(reply)
         elif self._cite_sources:
-            line = sources_line(reply.content, searched_paths(searches))
+            # Claude replays its own blocks (`native`); these edits are for the operator's eyes.
+            searched = searched_paths([*_earlier_searches(history), *searches])
+            content = drop_unsearched_citations(reply.content, searched)
+            line = sources_line(content, searched_paths(searches))
             if line is not None:
-                # Claude replays its own blocks (`native`); the line is for the operator's eyes.
-                reply = replace(reply, content=f"{reply.content}\n\n{line}")
+                content = f"{content}\n\n{line}"
+            if content != reply.content:
+                reply = replace(reply, content=content)
                 new[-1] = reply
         if self._channel == "widget" and handoff_reason is None and promises_a_person(reply.content):
             handoff_reason = PROMISE_REASON
@@ -195,3 +199,17 @@ class Agent:
         """Only once per turn, only before any tool ran, and only for a message that names no payment or
         order: those are the questions the documentation answers."""
         return self._force_search and not trace and not has_id(text)
+
+
+def _earlier_searches(history: list[ChatMessage]) -> list[dict[str, Any]]:
+    """`search_docs` results from earlier turns: a follow-up answer may cite what they returned."""
+    found: list[dict[str, Any]] = []
+    for m in history:
+        if m.role == "tool" and m.tool_name == "search_docs" and not m.is_error:
+            try:
+                content = json.loads(m.content)
+            except ValueError:
+                continue
+            if isinstance(content, dict):
+                found.append(content)
+    return found

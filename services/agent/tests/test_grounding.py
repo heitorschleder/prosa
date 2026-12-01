@@ -1,4 +1,4 @@
-from prosa_agent.grounding import has_id, searched_paths, sources_line
+from prosa_agent.grounding import drop_unsearched_citations, has_id, searched_paths, sources_line
 
 WEBHOOKS = "vintem/adr/0007-webhooks.md"
 
@@ -43,3 +43,18 @@ def test_sources_line_is_none_without_paths() -> None:
 def test_sources_line_stops_at_three_documents() -> None:
     paths = ["a/1.md", "a/2.md", "a/3.md", "a/4.md"]
     assert sources_line("x", paths) == "Documents searched: [a/1.md], [a/2.md], [a/3.md]"
+
+
+def test_drop_unsearched_citations_removes_documents_no_search_returned() -> None:
+    reply = "R$ 100,00 can still be refunded. [vintem/api/refund.md]"
+    assert drop_unsearched_citations(reply, []) == "R$ 100,00 can still be refunded."
+
+
+def test_drop_unsearched_citations_keeps_searched_documents() -> None:
+    reply = f"Backoff [{WEBHOOKS}], see also [vintem/made-up.md]."
+    assert drop_unsearched_citations(reply, [WEBHOOKS]) == f"Backoff [{WEBHOOKS}], see also."
+
+
+def test_drop_unsearched_citations_leaves_other_brackets_alone() -> None:
+    reply = "Status [CAPTURED] and [link](http://x)."
+    assert drop_unsearched_citations(reply, []) == reply

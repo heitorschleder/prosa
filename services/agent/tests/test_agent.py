@@ -230,3 +230,27 @@ def test_no_sources_line_on_the_round_limit_reply(
     agent_ = Agent(model, world.toolbox, ConversationStore(), max_tool_rounds=2, cite_sources=True)
     turn = agent_.respond(db(conn), cid, "How are webhooks retried?")
     assert turn.reply == LIMIT_REPLY
+
+
+def test_a_citation_of_a_document_no_search_returned_is_dropped(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    p = world.vintem.add(payment(amount=12_000))
+    model = ScriptedModel(
+        call("get_payment", payment_id=p["id"]), say("R$ 120,00 is left. [vintem/api/refund.md]")
+    )
+    turn = grounded(world, model).respond(db(conn), cid, "How much is left on " + p["id"])
+    assert turn.reply == "R$ 120,00 is left."
+
+
+def test_a_document_searched_in_an_earlier_turn_can_still_be_cited(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    model = ScriptedModel(
+        call("search_docs", query="webhook retries"),
+        say(f"Backoff [{WEBHOOKS}]."),
+        say(f"Up to eight attempts [{WEBHOOKS}]."),
+    )
+    grounded(world, model).respond(db(conn), cid, "How are webhooks retried?")
+    turn = grounded(world, model, force=False).respond(db(conn), cid, "And how many times?")
+    assert turn.reply == f"Up to eight attempts [{WEBHOOKS}]."
