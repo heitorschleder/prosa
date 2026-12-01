@@ -57,3 +57,15 @@ def test_oversize_paragraph_is_wrapped_on_spaces() -> None:
     assert len(chunks) == 3
     assert all(len(c.text) <= 1000 for c in chunks)
     assert " ".join(c.text for c in chunks).split() == words.split()
+
+
+def test_later_level1_headings_start_a_new_part() -> None:
+    # Study guides have one "# Part" per service; the first level-1 heading is the title.
+    markdown = "# Guide\n\nintro\n\n# Payments\n\nabout\n\n## States\n\nx\n\n# Wallet\n\n## States\n\ny\n"
+    headings = [c.heading for c in chunk_markdown(markdown, title="Guide")]
+    assert headings == [
+        "Guide",
+        "Guide > Payments",
+        "Guide > Payments > States",
+        "Guide > Wallet > States",
+    ]
