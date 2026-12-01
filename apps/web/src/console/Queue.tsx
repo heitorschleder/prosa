@@ -22,9 +22,12 @@ const EMPTY: Record<Tab, [string, string, IconComponent]> = {
   closed: ["No closed conversations", "Conversations you close are listed here.", Archive],
 };
 
-/** How long the customer has waited; amber from 5 minutes, red from 15. Closed ones are history, so plain text. */
+/**
+ * How long ago the customer asked for a person. Only unclaimed conversations get an urgency badge
+ * (amber from 5 minutes, red from 15); claimed and closed ones have someone on them, so plain text.
+ */
 function Waited({ item, tab }: { item: QueueItem; tab: Tab }) {
-  const tone = tab === "closed" ? null : waitTone(item.handoffAt);
+  const tone = tab === "waiting" ? waitTone(item.handoffAt) : null;
   return (
     <span title={fullDate(item.handoffAt)}>
       {tone ? <StatusBadge label={since(item.handoffAt)} tone={tone} icon={Clock} /> : since(item.handoffAt)}
@@ -91,8 +94,8 @@ export function Queue({ api, pollMs = 5000 }: { api: ConsoleApi; pollMs?: number
           <Table label="Conversations">
             <thead>
               <tr>
-                <th scope="col">Customer</th>
                 <th scope="col">{tab === "closed" ? "Asked for a person" : "Waiting"}</th>
+                <th scope="col">Last customer message</th>
                 <th scope="col">Reason</th>
                 <th scope="col" className="tr-num">
                   Unanswered
@@ -107,15 +110,15 @@ export function Queue({ api, pollMs = 5000 }: { api: ConsoleApi; pollMs?: number
               {items.map((item) => (
                 <tr key={item.id}>
                   <td>
+                    <Waited item={item} tab={tab} />
+                  </td>
+                  <td>
                     <span className="pc-person">
                       <CustomerAvatar size="sm" />
                       <span className="pc-preview" title={item.lastCustomerMessage}>
                         {item.lastCustomerMessage || "—"}
                       </span>
                     </span>
-                  </td>
-                  <td>
-                    <Waited item={item} tab={tab} />
                   </td>
                   <td className="pc-reason-cell">{item.reason ?? "—"}</td>
                   <td className="tr-num">{item.waitingMessages}</td>

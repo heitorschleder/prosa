@@ -73,7 +73,7 @@ describe("Copilot", () => {
       expect.stringContaining("Proposed a refund"),
       expect.stringContaining("I proposed the refund"),
     ]);
-    expect(within(items[1] as HTMLElement).getByText("Done")).toBeVisible();
+    expect(within(items[1] as HTMLElement).getByText("Proposed")).toBeVisible();
     expect(reply).toBeVisible();
   });
 
@@ -97,6 +97,34 @@ describe("Copilot", () => {
     expect(await screen.findByText("Looked up a payment")).toBeVisible();
     expect(screen.getByText("It is captured.")).toBeVisible();
     expect(screen.queryByText("Done")).toBeNull();
+    sessionStorage.clear();
+  });
+
+  it("restores the result of each tool call when it is known", async () => {
+    sessionStorage.setItem("prosa.console.copilot.c3", "k3");
+    const fetchFn = fakeFetch({
+      "GET /conversations/k3": () => [
+        200,
+        {
+          messages: [
+            { role: "user", content: "status of p1 and p2" },
+            {
+              role: "assistant",
+              content: "",
+              toolCalls: [
+                { name: "get_payment", arguments: { payment_id: "p1" }, isError: false },
+                { name: "get_payment", arguments: { payment_id: "p2" }, isError: true },
+              ],
+            },
+            { role: "assistant", content: "p1 is captured; p2 was not found." },
+          ],
+          actions: [],
+        },
+      ],
+    });
+    render(<Copilot api={new ConsoleApi({ token: "t", operator: "Ana" }, fetchFn)} handoffId="c3" />);
+    expect(await screen.findByText("Done")).toBeVisible();
+    expect(screen.getByText("Failed")).toBeVisible();
     sessionStorage.clear();
   });
 });

@@ -34,4 +34,10 @@ describe("ToolCallCard", () => {
     expect(screen.queryByText("Done")).toBeNull();
     expect(screen.queryByText("Failed")).toBeNull();
   });
+
+  it("does not call a proposed refund done: it waits for the operator", () => {
+    render(<ToolCallCard call={{ name: "propose_refund", arguments: { payment_id: PAYMENT, amount_minor: 2490 }, isError: false }} />);
+    expect(screen.queryByText("Done")).toBeNull();
+    expect(screen.getByText("Proposed").closest(".tr-badge")).toHaveClass("tr-badge--neutral");
+  });
 });

@@ -35,7 +35,8 @@ test("records an operator taking a handoff and refunding through the copilot", a
       const before = await copilot.count();
       await page.getByLabel("Ask the copilot").pressSequentially(question, { delay: 15 });
       await page.getByRole("button", { name: "Ask" }).click();
-      // The question, a card per tool the copilot used, and its reply arrive together.
+      // The question, a card per tool the copilot used, and its reply are added in one state update,
+      // so the count jumps once; at least two means the reply is there.
       await expect.poll(() => copilot.count(), { timeout: 90_000 }).toBeGreaterThanOrEqual(before + 2);
     };
     const proposal = page.getByText("Waiting for your confirmation");

@@ -91,4 +91,31 @@ describe("Queue", () => {
     render(<Queue api={api} pollMs={0} />);
     for (const tab of screen.getAllByRole("tab")) expect(tab.querySelector("svg[aria-hidden='true']")).not.toBeNull();
   });
+
+  it("does not mark a claimed conversation as urgent, and shows a dash without a handoff time", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-30T10:20:00Z"));
+    const fetchFn = fakeFetch({
+      "GET /handoffs": (_, url) => [
+        200,
+        { data: url.includes("assigned") ? [{ ...item, status: "assigned", assignedTo: "Bruno" }] : [{ ...item, handoffAt: null }] },
+      ],
+    });
+    render(<Queue api={new ConsoleApi(session, fetchFn)} pollMs={0} />);
+    const waitingRow = within(await screen.findByRole("table")).getAllByRole("row")[1] as HTMLElement;
+    expect(within(waitingRow).getByText("—", { selector: "span" })).toBeVisible();
+    expect(waitingRow.querySelector(".tr-badge")).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "In progress" }));
+    expect(await screen.findByText("Bruno")).toBeVisible();
+    const row = within(screen.getByRole("table")).getAllByRole("row")[1] as HTMLElement;
+    expect(within(row).getByText("20 min")).toBeVisible();
+    expect(row.querySelector(".tr-badge")).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("puts the wait before the message, under a header that says what the column holds", async () => {
+    const api = new ConsoleApi(session, fakeFetch({ "GET /handoffs": () => [200, { data: [item] }] }));
+    render(<Queue api={api} pollMs={0} />);
+    const headers = within(await screen.findByRole("table")).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers.slice(0, 2)).toEqual(["Waiting", "Last customer message"]);
+  });
 });

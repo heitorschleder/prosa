@@ -10,7 +10,10 @@ const text = (args: Args, key: string): string | null => {
 };
 
 /** Each tool the assistant or the copilot can call, in the operator's words. */
-const TOOLS: Record<string, { icon: IconComponent; label: string; detail: (args: Args) => string | null }> = {
+const TOOLS: Record<
+  string,
+  { icon: IconComponent; label: string; detail: (args: Args) => string | null; success?: string }
+> = {
   search_docs: { icon: BookOpen, label: "Searched the docs", detail: (a) => text(a, "query") },
   get_payment: { icon: CreditCard, label: "Looked up a payment", detail: (a) => text(a, "payment_id") },
   track_order: { icon: Truck, label: "Tracked an order", detail: (a) => text(a, "order_id") },
@@ -18,6 +21,8 @@ const TOOLS: Record<string, { icon: IconComponent; label: string; detail: (args:
   propose_refund: {
     icon: Undo2,
     label: "Proposed a refund",
+    // Nothing is refunded until the operator confirms, so its success is not "Done".
+    success: "Proposed",
     detail: (a) => {
       const payment = text(a, "payment_id");
       const amount = typeof a.amount_minor === "number" ? formatMinor(a.amount_minor, "BRL") : null;
@@ -44,7 +49,12 @@ export function ToolCallCard({ call }: { call: ToolCallTrace }) {
         {detail && <span className="pc-tool__detail">{detail}</span>}
       </span>
       {call.isError === true && <StatusBadge label="Failed" tone="danger" />}
-      {call.isError === false && <StatusBadge label="Done" tone="success" />}
+      {call.isError === false &&
+        (tool?.success ? (
+          <StatusBadge label={tool.success} tone="neutral" />
+        ) : (
+          <StatusBadge label="Done" tone="success" />
+        ))}
     </div>
   );
 }
