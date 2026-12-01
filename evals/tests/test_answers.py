@@ -255,7 +255,9 @@ def test_a_cited_document_that_does_not_exist_fails_sources(db: Any, world: Worl
     case = AnswerCase(
         id="p1", message=f"How much can be refunded on {CARD_PAYMENT}?", language="en", tags=("payment",)
     )
-    [result] = _run(model, db, world, [case]).results
+    # Without grounding: with it, the agent drops a citation no search returned before the check runs.
+    report = run_answers(model, db, world, toolbox_for(world, _no_search), [case], grounding=False)
+    [result] = report.results
     assert result.checks["sources"] is False
     assert not result.passed
 
