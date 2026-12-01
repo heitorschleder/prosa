@@ -10,14 +10,78 @@
 }
 
 .pc-product {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pc-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--avatar-md);
+  height: var(--avatar-md);
+  border-radius: var(--radius);
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+}
+
+.pc-logo--lg {
+  width: var(--avatar-lg);
+  height: var(--avatar-lg);
+}
+
+.pc-mark {
+  width: 60%;
+  height: 60%;
+}
+
+.pc-product-name {
+  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
+}
+
+.pc-product-area {
+  padding-left: var(--space-2);
+  border-left: var(--border);
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 479px) {
+  .pc-product-area,
+  .pc-session-name {
+    display: none;
+  }
+}
+
+/* Avatars without initials: the anonymous customer (person icon) and the assistant (Prosa mark). */
+.pc-avatar--customer {
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral-fg);
+}
+
+.pc-avatar--assistant {
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+}
+
+.pc-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .pc-session {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin-left: auto;
+}
+
+.pc-session-name {
+  margin-right: var(--space-2);
+  font-weight: var(--weight-medium);
 }
 
 .pc-page {
@@ -37,6 +101,9 @@
 }
 
 .pc-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 0;
   border-bottom: 2px solid transparent;
@@ -46,9 +113,13 @@
   cursor: pointer;
 }
 
+.pc-tab:hover {
+  color: var(--color-text);
+}
+
 .pc-tab[aria-selected="true"] {
   border-bottom-color: var(--color-accent);
-  color: var(--color-text);
+  color: var(--color-accent);
   font-weight: var(--weight-semibold);
 }
 
@@ -58,7 +129,8 @@
 }
 
 .pc-preview {
-  max-width: 420px;
+  display: block;
+  max-width: 360px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -110,13 +182,31 @@
 .pc-line--customer,
 .pc-line--assistant,
 .pc-line--operator {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
   max-width: 85%;
 }
 
+/* The operator's own side of the conversation sits on the right, avatar last. */
 .pc-line--operator {
+  flex-direction: row-reverse;
   align-self: flex-end;
-  padding-left: var(--space-3);
-  border-left: 3px solid var(--color-accent);
+}
+
+.pc-bubble {
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-surface-muted);
+}
+
+.pc-line--operator .pc-bubble {
+  background: var(--color-accent-subtle);
+}
+
+.pc-line--tool {
+  max-width: 100%;
 }
 
 .pc-system {
@@ -147,15 +237,54 @@
   cursor: pointer;
 }
 
-.pc-tools ul {
+.pc-tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   margin: var(--space-2) 0 0;
-  padding-left: var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+
+/* A tool call: icon, what it did and with what, and the result. */
+.pc-tool {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border: var(--border);
+  border-radius: var(--radius);
   font-size: var(--text-sm);
 }
 
-.pc-args {
+.pc-tool__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--avatar-sm);
+  height: var(--avatar-sm);
+  border-radius: var(--radius);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+}
+
+.pc-tool__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pc-tool__label {
+  font-weight: var(--weight-medium);
+}
+
+.pc-tool__detail {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+  color: var(--color-text-muted);
   overflow-wrap: anywhere;
 }
 
@@ -174,7 +303,50 @@
 }
 
 .pc-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: flex-start;
   color: var(--color-accent);
+}
+
+.pc-reason {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+}
+
+.pc-copilot-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pc-copilot-head h2 {
+  margin: 0;
+}
+
+.pc-action {
+  box-shadow: var(--shadow-1);
+}
+
+.pc-action-icon {
+  color: var(--color-accent);
+}
+
+/* The Open column stays in view when the table scrolls sideways on a phone. */
+.pc-open {
+  position: sticky;
+  right: 0;
+  background: var(--color-surface);
+  text-align: right;
+}
+
+@media (max-width: 639px) {
+  .pc-preview {
+    max-width: 200px;
+  }
 }
 
 .pc-reason-cell {

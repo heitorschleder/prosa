@@ -147,3 +147,24 @@ Do not add complexity, decoration, or functionality merely because you can.
   button or screen whose backend does not exist.
 - **Seed data.** Demo datasets are generated, clearly labeled as sample data in the UI/README,
   and never presented as real customers, revenue or metrics.
+
+## Visual richness (owner direction, 2026-11-30)
+
+The owner finds the first UIs too plain and asked for richer interfaces with icons. This section
+overrides "prefer understated" and the icon line in §2 where they conflict:
+
+- **Icons are expected.** One icon library per app (lucide for React/React Native, a matching
+  outline set for Flutter), one stroke weight and size scale. Use them on navigation, primary and row
+  actions, statuses, payment methods, product categories, empty states and form field adornments.
+  An icon never carries meaning alone: it sits next to a label, or has an accessible name.
+- **A recognizable identity per product:** a logo mark (drawn as SVG in the repo), an accent colour
+  used with intent (primary actions, active nav, key figures), and a clear type hierarchy.
+- **Show the domain:** product images in the catalog (generated in the repo, labelled sample data),
+  summary figures computed from real API data at the top of dashboards, timelines for order and
+  shipment status, avatars or initials for people.
+- **Depth with purpose:** subtle elevation for cards and menus, hover and focus states, and short
+  transitions (≤200 ms) on state changes are fine.
+- Still not allowed: emoji as icons, decorative gradients or glows, invented metrics, a button whose
+  backend does not exist.
+- §10 self-review: compare before/after screenshots (390 and 1440 px) and confirm the screen looks
+  richer **and** stays clear.

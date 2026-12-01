@@ -49,4 +49,16 @@ describe("widget loader", () => {
     expect(frame().hidden).toBe(true);
     expect(document.activeElement).toBe(launcher());
   });
+
+  it("shows a chat icon next to the label, and a close icon while open", () => {
+    install(document, `${ORIGIN}/widget/widget.js`);
+    const icon = () => launcher().querySelector("svg");
+    expect(icon()).toHaveAttribute("aria-hidden", "true");
+    expect(icon()).toHaveAttribute("data-icon", "chat");
+    expect(launcher()).toHaveTextContent("Help");
+    launcher().click();
+    expect(icon()).toHaveAttribute("data-icon", "close");
+    window.dispatchEvent(new MessageEvent("message", { origin: ORIGIN, data: { type: "prosa:close" } }));
+    expect(icon()).toHaveAttribute("data-icon", "chat");
+  });
 });

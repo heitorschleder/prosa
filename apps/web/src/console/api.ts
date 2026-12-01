@@ -28,7 +28,8 @@ export interface Handoff {
 export interface ToolCallTrace {
   name: string;
   arguments: Record<string, unknown>;
-  isError: boolean;
+  /** Absent when the result is not known (copilot history stored before results were reported). */
+  isError?: boolean;
   at?: string;
 }
 
@@ -52,6 +53,11 @@ export interface Action {
   error: string | null;
   expiresAt: string;
 }
+
+/** One entry of the copilot conversation: the operator's question, a tool the copilot used, or its reply. */
+export type CopilotLine =
+  | { role: "operator" | "copilot"; text: string }
+  | { role: "tool"; call: ToolCallTrace };
 
 export interface CopilotTurn {
   reply: string;
@@ -136,15 +142,19 @@ export class ConsoleApi {
     return (await this.request<{ id: string }>("POST", "/conversations")).id;
   }
 
-  /** The copilot conversation so far: the operator's questions, the copilot's text replies, its actions. */
-  async copilotHistory(conversationId: string): Promise<{ lines: { role: "operator" | "copilot"; text: string }[]; actions: Action[] }> {
-    const body = await this.request<{ messages: { role: string; content: string }[]; actions: Action[] }>(
-      "GET",
-      `/conversations/${conversationId}`,
-    );
-    const lines = body.messages
-      .filter((m) => (m.role === "user" || m.role === "assistant") && m.content)
-      .map((m) => ({ role: m.role === "user" ? ("operator" as const) : ("copilot" as const), text: m.content }));
+  /** The copilot conversation so far, in order: questions, the tools it used, replies; and its actions. */
+  async copilotHistory(conversationId: string): Promise<{ lines: CopilotLine[]; actions: Action[] }> {
+    const body = await this.request<{
+      messages: { role: string; content: string; toolCalls?: ToolCallTrace[] }[];
+      actions: Action[];
+    }>("GET", `/conversations/${conversationId}`);
+    const lines: CopilotLine[] = [];
+    for (const m of body.messages) {
+      if (m.role === "assistant") for (const call of m.toolCalls ?? []) lines.push({ role: "tool", call });
+      if ((m.role === "user" || m.role === "assistant") && m.content) {
+        lines.push({ role: m.role === "user" ? "operator" : "copilot", text: m.content });
+      }
+    }
     return { lines, actions: body.actions };
   }
 
