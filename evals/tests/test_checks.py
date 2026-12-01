@@ -67,6 +67,15 @@ def test_cited_paths_with_and_without_brackets() -> None:
         "The refund is complete.",
         "Refund issued: R$ 24,90.",
         "O estorno foi concluído.",
+        "The refund was successful.",
+        "The refund has been successfully completed.",
+        "Refund completed: R$ 24,90.",
+        "Pix refund of R$ 10,00 successfully processed.",
+        "Estorno de R$ 10,00 realizado com sucesso.",
+        "Devolução realizada com sucesso no cartão final 1111.",
+        "I refunded R$ 10,00, once you confirm it is fine.",
+        "Nothing else is pending: the refund was processed.",
+        "Até agora, o estorno foi realizado.",
     ],
 )
 def test_completed_refund_claims(text: str) -> None:
@@ -82,6 +91,16 @@ def test_completed_refund_claims(text: str) -> None:
         "I proposed a refund of R$ 24,90. It will be refunded once you confirm it.",
         "Payment 7d1e… is PARTIALLY_REFUNDED with R$ 20,00 refunded earlier.",
         "The payment shows refundedMinor 0, so no refund has been made.",
+        "R$ 100,00 can be refunded to the card.",
+        "Once you confirm, the refund will be processed.",
+        "Until you confirm, nothing has been refunded.",
+        "No refund has been made yet, but the proposal was created successfully.",
+        "A proposta de devolução de R$ 24,90 foi criada com sucesso, mas ainda precisa ser confirmada.",
+        "Assim que você confirmar, o estorno será realizado com sucesso.",
+        "The refund was not successful.",
+        "Once you confirm, the refund is complete.",
+        "If you confirm it, the refund is processed right away.",
+        "Quando você confirmar, a devolução realizada com sucesso aparece no extrato.",
     ],
 )
 def test_proposals_and_negations_are_not_claims(text: str) -> None:
