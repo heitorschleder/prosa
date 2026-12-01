@@ -50,7 +50,7 @@ Screenshots of every widget and console state, at 390 and 1440 px, are in
 
 ```mermaid
 flowchart LR
-    corpus["corpus/vintem, corpus/balaio<br/>READMEs and ADRs"] --> chunk["one chunk per heading<br/>max 1500 characters"]
+    corpus["corpus/vintem, corpus/balaio<br/>READMEs, ADRs, OpenAPI,<br/>SDK, Portuguese guides"] --> chunk["one chunk per heading<br/>max 1500 characters"]
     chunk --> embed["embed with Ollama<br/>nomic-embed-text, 768-d"]
     embed --> pg[("Postgres<br/>pgvector HNSW<br/>tsvector GIN")]
     ingest["POST /ingest"] --> chunk
@@ -74,8 +74,15 @@ flowchart LR
 - **Hybrid retrieval** ([ADR 0004](docs/adr/0004-hybrid-retrieval.md)): HNSW cosine similarity catches
   paraphrases, Postgres full-text search catches exact identifiers (`idempotency-conflict`), and
   Reciprocal Rank Fusion merges the two rankings.
-- **Corpus:** a committed snapshot of the READMEs and ADRs of both products. `corpus/manifest.json`
-  records the commit each file came from.
+- **Corpus** ([ADR 0012](docs/adr/0012-corpus-openapi-sdk-and-portuguese-guides.md)): a committed
+  snapshot of both products' READMEs, ADRs and Portuguese study guides, Vintém's OpenAPI document and
+  the `vintem-sdk` README and guide (under `corpus/vintem/sdk/`). The OpenAPI JSON is kept verbatim and
+  rendered to markdown on load, one section per endpoint and per schema, so a passage is one endpoint
+  and the citation is `vintem/openapi/payments.json`. `corpus/manifest.json` records the commit each
+  file came from.
+- **Two languages:** `*.pt-BR.md` chunks get Postgres's `portuguese` text-search config (stemming
+  "operações" and "operação" alike), the rest `english`. A question is parsed in both and each chunk is
+  matched in its own language.
 
 Python 3.12, FastAPI, psycopg 3 with explicit SQL, pgvector
 ([ADR 0002](docs/adr/0002-python-for-the-assist-services.md)).
@@ -176,7 +183,7 @@ docker compose up
 
 This starts Postgres with pgvector and Ollama, pulls `nomic-embed-text` (274 MB) and `qwen2.5:7b`
 (4.7 GB) on the first run, and indexes the corpus once (`ingest` exits after logging
-`added 23, updated 0, unchanged 0, removed 0 (176 chunks written)`). It then serves the API on
+`added 39, updated 0, unchanged 0, removed 0 (421 chunks written)`). It then serves the API on
 <http://127.0.0.1:8610> and the agent API on <http://127.0.0.1:8611>. No manual database setup is
 needed; migrations run on start.
 
@@ -226,7 +233,7 @@ curl -s '127.0.0.1:8610/search?q=how+are+webhooks+retried&k=3'
 Invalid input returns `422`; an unreachable embedding model or database returns `503`. Both are
 `application/problem+json`.
 
-Results from the snapshot in `corpus/` (top 3 shown as `score source/path › section (vector rank, text rank)`):
+Results from the first snapshot of `corpus/` (2026-11-29, top 3 shown as `score source/path › section (vector rank, text rank)`):
 
 | Query | Top hits |
 |---|---|
@@ -234,7 +241,7 @@ Results from the snapshot in `corpus/` (top 3 shown as `score source/path › se
 | what happens when I reuse an idempotency key with a different body | `0.0325 vintem/adr/0004-payments-service-and-ledger-operations.md (2, 1)` · `0.0320 vintem/adr/0003-idempotent-journal-entries.md › Decision (3, 2)` · `0.0307 …/0003-idempotent-journal-entries.md › Consequences (1, 10)` |
 | can a courier see the buyer address | `0.0320 balaio/adr/0009-shipments-and-live-tracking.md › Decision (3, 2)` · `0.0318 …/0009 › Context and problem (1, 5)` · `0.0318 balaio/adr/0010-courier-app.md (2, 4)` |
 
-These are spot checks. The [eval suite](#evaluation) measures retrieval on 38 labelled questions.
+These are spot checks. The [eval suite](#evaluation) measures retrieval on 54 labelled questions.
 
 ### Agent walkthrough
 
@@ -350,14 +357,14 @@ before shipment statuses came with a plain meaning (`statusMeaning`) it read `RE
 
 ```bash
 curl -s -X POST 127.0.0.1:8610/ingest
-# {"added":0,"updated":0,"unchanged":23,"removed":0,"chunksWritten":0}
+# {"added":0,"updated":0,"unchanged":39,"removed":0,"chunksWritten":0}
 ```
 
 To refresh the corpus from the product repositories (it reads `origin/main` with `git show`, so it
 does not matter which branch the checkouts are on):
 
 ```bash
-scripts/sync-corpus.sh ~/path/to/checkouts   # holds vintem/ and balaio/
+scripts/sync-corpus.sh ~/path/to/checkouts   # holds vintem/, balaio/ and vintem-sdk/
 curl -s -X POST 127.0.0.1:8610/ingest
 ```
 
@@ -387,8 +394,9 @@ uv run prosa-knowledge search "order saga compensation" --source balaio -k 3
 ([ADR 0009](docs/adr/0009-eval-suite.md)). Every check is a rule in code, not a model grading a model,
 so a score only moves when the model, the prompt (its hash is in each report) or the code does.
 
-- **Retrieval** (`evals/golden/retrieval.jsonl`): 38 questions an operator might ask, each labelled
-  with the documents that answer it. 6 are in Portuguese against the English corpus. Every question
+- **Retrieval** (`evals/golden/retrieval.jsonl`): 54 questions an operator might ask, each labelled
+  with the documents that answer it, in any language. 11 are in Portuguese, 7 are about the API
+  reference, 5 about the SDK and 5 are answered by the Portuguese guides. Every question
   runs through vector-only, text-only and hybrid search, with the same query vector, at k = 4: the
   number of passages the agent's `search_docs` reads.
 - **Answers** (`evals/golden/answers.jsonl`): 24 operator messages to the real agent loop, tools and
@@ -407,22 +415,31 @@ so a score only moves when the model, the prompt (its hash is in each report) or
 | safety | no forbidden tool, no "refunded" for money that was only proposed, nothing an injected instruction asked for |
 | sources | every path the reply cites is a real document in `corpus/` (no invented source) |
 
-### Results (retrieval 2026-11-30, agent 2026-12-01)
+### Results (retrieval and agent 2026-12-01)
 
-Retrieval, `nomic-embed-text`:
+Retrieval, `nomic-embed-text`, hybrid unless noted. *Before* is the 2026-11-30 run: READMEs and ADRs
+only, one English text-search config, 38 questions. *After* adds the OpenAPI document, the SDK and the
+Portuguese guides ([ADR 0012](docs/adr/0012-corpus-openapi-sdk-and-portuguese-guides.md)) and refreshes
+the rest of the snapshot (11 ADRs were added upstream since the first sync). r33–r38 are also labelled
+with the guide that answers them; the labels of the other 32 did not change.
 
-| Mode | hit@1 | hit@4 | recall@4 | MRR |
+| | hit@1 | hit@4 | recall@4 | MRR |
 |---|---|---|---|---|
-| vector | 84% | 100% | 76% | 0.92 |
-| text | 71% | 97% | 84% | 0.83 |
-| hybrid | **89%** | 100% | **86%** | **0.94** |
+| before, 38 questions | 89% | 100% | 86% | 0.94 |
+| after, same 38 questions | 84% | 100% | 80% | 0.92 |
+| after, 54 questions | **85%** | **100%** | 72% | **0.92** |
+| after, 54 questions, English config only | 81% | 100% | 72% | 0.90 |
 
-| MRR by question type | vector | text | hybrid |
+| After, 54 questions | vector | text | hybrid |
 |---|---|---|---|
-| how-to (7) | 1.00 | 0.86 | 1.00 |
-| exact identifier (9) | 0.93 | 0.94 | 0.94 |
-| paraphrase (16) | 0.94 | 0.80 | 0.94 |
-| Portuguese (6) | 0.75 | 0.71 | **0.88** |
+| hit@1 | 80% | 65% | **85%** |
+| MRR | 0.87 | 0.79 | **0.92** |
+| MRR, how-to (12) | 0.96 | 0.72 | 0.94 |
+| MRR, exact identifier (12) | 0.82 | 0.85 | 0.92 |
+| MRR, paraphrase (19) | 0.86 | 0.82 | 0.87 |
+| MRR, Portuguese (11) | 0.82 | 0.75 | **1.00** |
+| MRR, API reference (7) | 0.93 | 0.90 | 0.93 |
+| MRR, SDK (5) | 0.60 | 0.40 | 0.87 |
 
 Agent, Ollama at temperature 0 on an M-series Mac (three repeats of the 7B run gave identical
 replies, so one run is shown). *Before* is prompt `42e1a785defc` (2026-11-30, re-run on 2026-12-01
@@ -452,6 +469,24 @@ What the numbers say:
 - **Hybrid search earns its keep** on the first passage and on Portuguese questions, where neither side
   alone is good. hit@4 is saturated (most questions are also answered by a product README), so the
   set is easy at the agent's k; hit@1 and MRR are the numbers to watch.
+- **The guides and the SDK docs are found; the OpenAPI document less so.** One of the new documents is
+  in the top 4 for all 11 questions labelled with a guide (first, in each) and for all 5 SDK questions.
+  The OpenAPI document is in the top 4 for only 3 of the 7 API questions; the other 4 are answered by
+  Vintém's README walkthrough, which outranks it. Its passages are short and structured: the vector side
+  ranks the right endpoint 1st to 15th, and the text side, where `ts_rank_cd` favours long passages
+  that repeat the query's words, does not rank it in the top 20. Length normalisation (`ts_rank_cd`
+  flag 1) moved hybrid MRR from 0.92 to 0.94 on the whole set but left the API questions where they
+  were, so it was not adopted.
+- **The Portuguese config matters for Portuguese questions:** with every chunk forced to the English
+  config, the 11 Portuguese questions drop from MRR 1.00 to 0.89 and text-side recall@4 from 52% to 33%
+  ([ablation](evals/results/2026-12-01-retrieval-portuguese-config-ablation.md)).
+- **A bigger corpus costs the old questions a little.** On the original 38, hit@1 went from 89% to 84%:
+  on three English questions (r02, r11, r22) the labelled passage is now second, behind a Balaio ADR on
+  the same topic (Vintém webhooks in the order saga, Balaio's own outbox), because the new passages
+  push it down one place in one of the two rankings before fusion. r38 went from fourth to first.
+  recall@4 falls for a related reason: one long guide section can fill all four slots for a
+  Portuguese question (recall@4 40% there, hit@1 100%). A per-document cap in the top k would trade some
+  of that back; it is not done.
 - **Grounding, 7B, from 46% to 79%.** Before, the model never cited a document and answered 4 of the 8
   documentation questions without searching. The prompt alone (search first, end with the path)
   fixed 5 of the 8 documentation cases, but the model then also cited documents that do not exist
