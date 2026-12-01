@@ -1,5 +1,5 @@
 import "@heitorschleder/trama/styles.css";
-import "@heitorschleder/trama/themes/balaio.css";
+import "@heitorschleder/trama/themes/prosa.css";
 import "./widget.css";
 import { WidgetApi, WidgetError, type Snapshot } from "./api";
 import { mountView, type WidgetState } from "./view";

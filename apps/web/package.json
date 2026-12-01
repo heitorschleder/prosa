@@ -16,7 +16,9 @@
     "demo": "playwright test -c playwright.demo.config.ts"
   },
   "dependencies": {
-    "@heitorschleder/trama": "file:vendor/heitorschleder-trama-0.1.0.tgz",
+    "@heitorschleder/trama": "file:vendor/heitorschleder-trama-0.2.0.tgz",
+    "lucide": "1.84.0",
+    "lucide-react": "1.84.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

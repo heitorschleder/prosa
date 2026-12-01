@@ -1,5 +1,5 @@
 import "@heitorschleder/trama/styles.css";
-import "@heitorschleder/trama/themes/balaio.css";
+import "@heitorschleder/trama/themes/prosa.css";
 import "./console.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
