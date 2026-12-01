@@ -13,10 +13,12 @@ AUTH = {"Authorization": "Bearer test-operator"}
 
 
 class Harness:
-    def __init__(self, pg_url: str) -> None:
+    def __init__(self, pg_url: str, provider: str = "claude") -> None:
+        """Claude by default: the scripted turns below are exact, with no forced documentation search
+        (that is on for Ollama only; see test_operator_doc_question_is_grounded_on_ollama)."""
         self.world = World()
         self.model = ScriptedModel()
-        settings = Settings(database_url=pg_url, operator_token="test-operator")
+        settings = Settings(database_url=pg_url, operator_token="test-operator", provider=provider)
         self.app = create_app(settings, model=self.model, toolbox=self.world.toolbox)
 
 
@@ -166,3 +168,16 @@ def test_model_rejection_is_502(h: tuple[Harness, TestClient]) -> None:
     response = client.post(f"/conversations/{cid}/messages", json={"text": "hi"}, headers=AUTH)
     assert response.status_code == 502
     assert "start a new one" in response.json()["detail"]
+
+
+def test_operator_doc_question_is_grounded_on_ollama(pg_url: str, conn: Any) -> None:
+    harness = Harness(pg_url, provider="ollama")
+    harness.model.steps += [say("From memory."), say("Retried with backoff.")]
+    with TestClient(harness.app) as client:
+        cid = new_conversation(client)
+        response = client.post(
+            f"/conversations/{cid}/messages", json={"text": "How are webhooks retried?"}, headers=AUTH
+        )
+    body = response.json()
+    assert [c["name"] for c in body["toolCalls"]] == ["search_docs"]
+    assert body["reply"] == "Retried with backoff.\n\nDocuments searched: [vintem/adr/0007-webhooks.md]"
