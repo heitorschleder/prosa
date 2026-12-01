@@ -99,8 +99,8 @@ flowchart LR
   in text, at most 6 rounds per turn. Ollama (`qwen2.5:7b`) by default; `ASSIST_PROVIDER=claude` uses
   `claude-opus-5-5` through the Anthropic SDK. A turn is written in one transaction when it ends, so a
   model failure stores nothing and no database connection waits on the model.
-- **Grounded answers** ([ADR 0011](docs/adr/0011-grounded-operator-answers.md)): on Ollama, a message
-  without an id that the model answers from memory gets a `search_docs` call from the agent, and the
+- **Grounded answers** ([ADR 0011](docs/adr/0011-grounded-operator-answers.md)): on Ollama, a question
+  without an id (four words or more, no tool used yet in the conversation) that the model answers from memory gets a `search_docs` call from the agent, and the
   model answers again with the passages. A reply that names no document gets a "Documents searched:"
   line, and a citation of a document no search returned is dropped.
 - **Refunds need an operator** ([ADR 0006](docs/adr/0006-confirmed-actions.md)): `propose_refund` checks

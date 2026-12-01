@@ -193,9 +193,9 @@ def test_no_forced_search_when_the_model_already_used_a_tool(
 
 
 def test_forced_search_happens_once(world: World, conn: psycopg.Connection, cid: uuid.UUID) -> None:
-    model = ScriptedModel(say("Hi!"), say("Hello, how can I help?"))
-    turn = grounded(world, model, cite=False).respond(db(conn), cid, "hi")
-    assert turn.reply == "Hello, how can I help?"
+    model = ScriptedModel(say("From memory."), say("Still from memory."))
+    turn = grounded(world, model, cite=False).respond(db(conn), cid, "How are webhooks retried?")
+    assert turn.reply == "Still from memory."
     assert len(world.knowledge.queries) == 1
 
 
@@ -254,3 +254,27 @@ def test_a_document_searched_in_an_earlier_turn_can_still_be_cited(
     grounded(world, model).respond(db(conn), cid, "How are webhooks retried?")
     turn = grounded(world, model, force=False).respond(db(conn), cid, "And how many times?")
     assert turn.reply == f"Up to eight attempts [{WEBHOOKS}]."
+
+
+def test_a_greeting_is_not_searched_and_gets_no_documents_line(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    model = ScriptedModel(say("Hello, how can I help?"))
+    turn = grounded(world, model).respond(db(conn), cid, "hi there")
+    assert turn.reply == "Hello, how can I help?"
+    assert world.knowledge.queries == []
+
+
+def test_a_follow_up_answered_from_the_conversation_is_kept(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    p = world.vintem.add(payment(amount=12_000))
+    model = ScriptedModel(
+        call("get_payment", payment_id=p["id"]),
+        say("R$ 120,00 is left."),
+        say("It was R$ 120,00, as above."),
+    )
+    grounded(world, model).respond(db(conn), cid, "How much is left on " + p["id"])
+    turn = grounded(world, model).respond(db(conn), cid, "what was the refundable amount again?")
+    assert turn.reply == "It was R$ 120,00, as above."
+    assert world.knowledge.queries == []

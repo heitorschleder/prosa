@@ -353,7 +353,8 @@ A citação em 0% virou o primeiro experimento. Foram três rodadas com o mesmo 
 2. **Mais uma linha no prompt** ("cite só caminhos que a busca devolveu") piorou: o modelo inventou
    ainda mais citações. Lição: com modelo pequeno, nomear o erro no prompt às vezes o provoca.
 3. **Regras no código**, só no canal do operador:
-   - mensagem sem id (sem UUID) que o modelo responde de memória, sem ferramenta: o agente descarta
+   - pergunta sem id (sem UUID), com quatro palavras ou mais e numa conversa que ainda não usou
+     ferramenta, que o modelo responde de memória: o agente descarta
      essa resposta, chama `search_docs` com a própria mensagem e pede a resposta de novo;
    - citação entre colchetes de um `.md` que nenhuma busca da conversa devolveu é removida;
    - resposta que buscou mas não cita nada ganha a linha "Documents searched: [...]". Diz

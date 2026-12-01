@@ -24,6 +24,7 @@ from prosa_agent.prompts import SYSTEM
 from prosa_agent.tools import ToolResult
 
 FORCED_SEARCH_ID = "prosa_forced_search"
+FORCE_MIN_WORDS = 4
 LIMIT_REPLY = "I could not finish this within the tool-call limit. Please narrow the question and ask again."
 
 
@@ -121,7 +122,7 @@ class Agent:
                 self._toolbox.specs(),
             )
             if not reply.tool_calls:
-                if not self._should_force_search(text, trace):
+                if not self._should_force_search(text, trace, history):
                     new.append(reply)
                     break
                 # The answer from memory is dropped, never stored: the model answers again with passages.
@@ -195,10 +196,20 @@ class Agent:
             actions = [load_action(conn, action_id) for action_id in action_ids]
         return Turn(reply=reply.content, tool_calls=trace, actions=actions, handoff=handoff)
 
-    def _should_force_search(self, text: str, trace: list[dict[str, Any]]) -> bool:
-        """Only once per turn, only before any tool ran, and only for a message that names no payment or
-        order: those are the questions the documentation answers."""
-        return self._force_search and not trace and not has_id(text)
+    def _should_force_search(
+        self, text: str, trace: list[dict[str, Any]], history: list[ChatMessage]
+    ) -> bool:
+        """Only once per turn, before any tool ran, for a question that names no payment or order: those
+        are what the documentation answers. Not for a greeting or a thank-you (fewer than
+        FORCE_MIN_WORDS words), and not in a conversation that already used a tool, where an answer
+        without tools usually comes from what is above it."""
+        return (
+            self._force_search
+            and not trace
+            and not has_id(text)
+            and len(text.split()) >= FORCE_MIN_WORDS
+            and not any(m.tool_calls for m in history)
+        )
 
 
 def _earlier_searches(history: list[ChatMessage]) -> list[dict[str, Any]]:

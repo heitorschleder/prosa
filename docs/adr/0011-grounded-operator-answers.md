@@ -27,7 +27,8 @@ document paths (ADR 0007).
 - **Prompt.** `search_docs` is to be called before answering any question about how Vintém or Balaio
   work, even when the model thinks it knows, and the answer ends with the path of each document used.
 - **Forced search** (`Agent(force_search=True)`). When the operator's message names no id (no UUID)
-  and the model answers in its first round without calling any tool, that answer is dropped, never
+  and has at least four words, the conversation has not used a tool yet, and the model answers in
+  its first round without calling any tool, that answer is dropped, never
   stored, and the agent calls `search_docs` itself with the message as query. The model then answers
   with the passages. This happens at most once per turn. A message with an id is a lookup, so it is
   left alone. Option 4 would put passages in front of every refund and order lookup as well, and it
@@ -63,7 +64,12 @@ to lookups, so fewer cases pass overall. The code layers keep the gain and remov
 
 ## Consequences
 
-- A greeting ("hi") without an id costs one search and one more model call (about 2 s on the 7B).
+- Forced search skips messages shorter than four words ("hi", "thanks!") and conversations that already
+  used a tool, where an answer without tools usually comes from the conversation itself ("what was the
+  amount again?"). The review found that without these limits a greeting got a search and an
+  unrelated "Documents searched:" line, and a correct follow-up answer was thrown away. A longer
+  message without an id that is not a documentation question still costs one search and one more
+  model call (about 2 s on the 7B).
 - An answer from memory is never shown to the operator when the forced search runs; the conversation
   stores the search as a tool call, so the console shows it like any other.
 - The "Documents searched:" line can list a document that the model did not use. That is the
