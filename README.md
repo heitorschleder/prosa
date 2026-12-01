@@ -155,10 +155,17 @@ buttons for refunds.
 - **Polling with a cursor**, not WebSockets: one request type, nothing to configure in a proxy;
   replies arrive within about 2 s.
 - **Built with** Vite and TypeScript (`apps/web`): the widget is plain DOM (the frame's script is
-  7 kB, the loader 2 kB); the console is React with
-  [Trama](https://github.com/heitorschleder/trama), the portfolio's design system, installed from a
-  vendored tarball (`apps/web/vendor`, built from Trama's `main` at `3934739`) because the package is
-  not published. Both use Trama's Balaio theme.
+  11 kB, the loader 3 kB); the console is React with
+  [Trama](https://github.com/heitorschleder/trama) 0.2.0, the portfolio's design system, installed from
+  a vendored tarball (`apps/web/vendor`, built from Trama's `main` at `bc78fb9`) because the package is
+  not published.
+- **Identity** ([ADR 0010](docs/adr/0010-ui-identity-and-icons.md)): Trama's Prosa theme (wine
+  accent), a "P" mark that is also the assistant's avatar, and lucide icons (`lucide-react` in the
+  console, the vanilla `lucide` build in the widget, both 1.84.0). The widget header shows who is
+  answering (the assistant, or the person's initials and name) with a status dot, messages carry
+  avatars and times, and a typing indicator shows while the assistant answers. The console queue has
+  wait-time badges (amber from 5 minutes, red from 15) and operator avatars; the assistant's lookups
+  and the copilot's tools are cards with an icon per tool and the result.
 
 ## Run locally
 

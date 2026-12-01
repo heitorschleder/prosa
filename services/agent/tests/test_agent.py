@@ -141,6 +141,24 @@ def test_history_changed_during_the_turn_is_a_conflict(
     assert [m["role"] for m in ConversationStore().transcript(conn, cid)] == ["event"]
 
 
+def test_transcript_reports_whether_each_tool_call_failed(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    p = world.vintem.add(payment(amount=5_000))
+    missing = str(uuid.uuid4())
+    model = ScriptedModel(
+        call("get_payment", payment_id=p["id"]),
+        call("get_payment", payment_id=missing),
+        say("One found, one not."),
+    )
+    agent(world, model).respond(db(conn), cid, f"Look up {p['id']} and {missing}")
+    calls = [c for m in ConversationStore().transcript(conn, cid) for c in m.get("toolCalls", [])]
+    assert calls == [
+        {"name": "get_payment", "arguments": {"payment_id": p["id"]}, "isError": False},
+        {"name": "get_payment", "arguments": {"payment_id": missing}, "isError": True},
+    ]
+
+
 WEBHOOKS = "vintem/adr/0007-webhooks.md"
 
 
@@ -205,6 +223,17 @@ def test_forced_search_failure_still_answers(world: World, conn: psycopg.Connect
     turn = grounded(world, model).respond(db(conn), cid, "How are webhooks retried?")
     assert turn.tool_calls[0]["isError"] is True
     assert turn.reply == "The documentation search is down; try again shortly."
+
+
+def test_transcript_reports_whether_the_forced_search_failed(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    world.knowledge.unavailable = True
+    model = ScriptedModel(say("From memory."), say("The documentation search is down."))
+    grounded(world, model).respond(db(conn), cid, "How are webhooks retried?")
+    calls = [c for m in ConversationStore().transcript(conn, cid) for c in m.get("toolCalls", [])]
+    question = "How are webhooks retried?"
+    assert calls == [{"name": "search_docs", "arguments": {"query": question}, "isError": True}]
 
 
 def test_sources_line_when_the_reply_names_no_document(

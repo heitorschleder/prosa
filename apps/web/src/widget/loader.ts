@@ -6,21 +6,33 @@
  * the host listens to is "close", and only from that origin.
  */
 
-// Colours are the Balaio theme of Trama, copied as values: the host page does not load Trama.
+import { createElement, MessageCircle, X, type IconNode } from "lucide";
+
+// Colours are the Prosa theme of Trama, copied as values: the host page does not load Trama.
 const STYLE = `
-[data-prosa-launcher]{position:fixed;right:16px;bottom:16px;z-index:2147483000;height:40px;padding:0 16px;
-border:1px solid #6f3b0c;border-radius:4px;background:#8a4a10;color:#fff;font:600 14px/1 ui-sans-serif,system-ui,
--apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer}
-[data-prosa-launcher]:hover{background:#6f3b0c}
-[data-prosa-launcher]:focus-visible{outline:2px solid #a85a14;outline-offset:2px}
-[data-prosa-frame]{position:fixed;right:16px;bottom:64px;z-index:2147483000;width:380px;height:600px;
-max-height:calc(100vh - 80px);border:1px solid #dcd8d2;border-radius:4px;background:#fff;
-box-shadow:0 4px 16px rgba(34,32,29,.16)}
+[data-prosa-launcher]{position:fixed;right:16px;bottom:16px;z-index:2147483000;display:inline-flex;
+align-items:center;gap:8px;height:44px;padding:0 18px 0 14px;border:1px solid #6a284c;border-radius:999px;
+background:#83325e;color:#fff;font:600 14px/1 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+cursor:pointer;box-shadow:0 2px 4px rgb(20 24 24 / .06),0 6px 16px rgb(20 24 24 / .12)}
+[data-prosa-launcher]:hover{background:#6a284c}
+[data-prosa-launcher]:focus-visible{outline:2px solid #a3427a;outline-offset:2px}
+[data-prosa-launcher] svg{width:20px;height:20px;stroke-width:1.75;flex:none}
+[data-prosa-frame]{position:fixed;right:16px;bottom:72px;z-index:2147483000;width:380px;height:600px;
+max-height:calc(100vh - 88px);border:1px solid #dcd8db;border-radius:4px;background:#fff;
+box-shadow:0 2px 4px rgb(20 24 24 / .06),0 6px 16px rgb(20 24 24 / .12)}
 [data-prosa-frame][hidden]{display:none}
 @media (max-width:480px){[data-prosa-frame]{inset:0;width:100%;height:100%;max-height:none;border:0;
 border-radius:0;box-shadow:none}
 [data-prosa-launcher][aria-expanded="true"]{display:none}}
 `;
+
+function launcherIcon(node: IconNode, name: "chat" | "close"): SVGElement {
+  const svg = createElement(node);
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.dataset.icon = name;
+  return svg;
+}
 
 export function install(doc: Document, scriptSrc: string): void {
   if (doc.querySelector("[data-prosa-launcher]")) return;
@@ -39,7 +51,7 @@ export function install(doc: Document, scriptSrc: string): void {
   const launcher = doc.createElement("button");
   launcher.type = "button";
   launcher.dataset.prosaLauncher = "";
-  launcher.textContent = "Help";
+  launcher.append(launcherIcon(MessageCircle, "chat"), doc.createTextNode("Help"));
   launcher.setAttribute("aria-label", "Chat with support");
   launcher.setAttribute("aria-controls", frame.id);
   launcher.setAttribute("aria-expanded", "false");
@@ -47,6 +59,7 @@ export function install(doc: Document, scriptSrc: string): void {
   const setOpen = (open: boolean) => {
     frame.hidden = !open;
     launcher.setAttribute("aria-expanded", String(open));
+    launcher.querySelector("svg")?.replaceWith(open ? launcherIcon(X, "close") : launcherIcon(MessageCircle, "chat"));
     if (open) {
       frame.focus();
       frame.contentWindow?.postMessage({ type: "prosa:opened" }, origin);

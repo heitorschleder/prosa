@@ -1,11 +1,9 @@
-import { Button, Field, Notice, StatusBadge, Textarea, type Tone } from "@heitorschleder/trama";
+import { Button, Field, Icon, Notice, StatusBadge, Textarea, type Tone } from "@heitorschleder/trama";
+import { Send, Undo2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { ApiError, type Action, type ConsoleApi } from "./api";
-
-interface Line {
-  role: "operator" | "copilot";
-  text: string;
-}
+import { ApiError, type Action, type ConsoleApi, type CopilotLine } from "./api";
+import { AssistantAvatar } from "./avatars";
+import { ToolCallCard } from "./ToolCallCard";
 
 const ACTION_BADGE: Record<Action["status"], [string, Tone]> = {
   PENDING: ["Waiting for your confirmation", "warning"],
@@ -24,7 +22,7 @@ const key = (handoffId: string) => `prosa.console.copilot.${handoffId}`;
  */
 export function Copilot({ api, handoffId }: { api: ConsoleApi; handoffId: string }) {
   const [conversationId, setConversationId] = useState<string | null>(() => sessionStorage.getItem(key(handoffId)));
-  const [lines, setLines] = useState<Line[]>([]);
+  const [lines, setLines] = useState<CopilotLine[]>([]);
   const [actions, setActions] = useState<Action[]>([]);
   const [text, setText] = useState("");
   const [asking, setAsking] = useState(false);
@@ -68,7 +66,12 @@ export function Copilot({ api, handoffId }: { api: ConsoleApi; handoffId: string
         setConversationId(cid);
       }
       const turn = await api.copilotSend(cid, question);
-      setLines((l) => [...l, { role: "operator", text: question }, { role: "copilot", text: turn.reply }]);
+      setLines((l) => [
+        ...l,
+        { role: "operator", text: question },
+        ...turn.toolCalls.map((call): CopilotLine => ({ role: "tool", call })),
+        { role: "copilot", text: turn.reply },
+      ]);
       setActions((current) => {
         const byId = new Map(current.map((a) => [a.id, a]));
         for (const a of turn.actions) byId.set(a.id, a);
@@ -112,21 +115,30 @@ export function Copilot({ api, handoffId }: { api: ConsoleApi; handoffId: string
 
   return (
     <aside className="tr-stack pc-copilot" aria-labelledby="copilot-title">
-      <h2 id="copilot-title">Copilot</h2>
+      <div className="pc-copilot-head">
+        <AssistantAvatar />
+        <h2 id="copilot-title">Copilot</h2>
+      </div>
       <p className="tr-muted pc-hint">
         Looks up payments and orders and proposes refunds. It does not read the customer&apos;s messages; give it the
         order or payment id. Refunds run only when you confirm them.
       </p>
       {lines.length > 0 && (
         <ol className="pc-copilot-log" aria-label="Copilot conversation">
-          {lines.map((line, i) => (
-            <li key={i} className={`pc-line pc-line--${line.role === "operator" ? "customer" : "assistant"}`}>
-              <p className="pc-meta">
-                <span className="pc-author">{line.role === "operator" ? "You" : "Copilot"}</span>
-              </p>
-              <p className="pc-text">{line.text}</p>
-            </li>
-          ))}
+          {lines.map((line, i) =>
+            line.role === "tool" ? (
+              <li key={i} className="pc-line pc-line--tool">
+                <ToolCallCard call={line.call} />
+              </li>
+            ) : (
+              <li key={i} className={`pc-line pc-line--${line.role === "operator" ? "customer" : "assistant"}`}>
+                <p className="pc-meta">
+                  <span className="pc-author">{line.role === "operator" ? "You" : "Copilot"}</span>
+                </p>
+                <p className="pc-text">{line.text}</p>
+              </li>
+            ),
+          )}
         </ol>
       )}
       {actions.map((action) => {
@@ -134,6 +146,7 @@ export function Copilot({ api, handoffId }: { api: ConsoleApi; handoffId: string
         return (
           <div key={action.id} className="tr-panel pc-action">
             <div className="pc-title-row">
+              <Icon icon={Undo2} size="lg" className="pc-action-icon" />
               <h3>Proposed refund</h3>
               <StatusBadge label={label} tone={tone} />
             </div>
@@ -173,6 +186,7 @@ export function Copilot({ api, handoffId }: { api: ConsoleApi; handoffId: string
         </Field>
         <div>
           <Button type="submit" disabled={asking || !text.trim()}>
+            <Icon icon={Send} />
             {asking ? "Asking…" : "Ask"}
           </Button>
         </div>

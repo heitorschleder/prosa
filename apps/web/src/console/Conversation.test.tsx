@@ -38,7 +38,7 @@ describe("Conversation", () => {
     });
     render(<Conversation api={new ConsoleApi({ token: "t", operator: "Ana" }, fetchFn)} id="c1" pollMs={0} />);
     expect(await screen.findByText("my mug arrived broken")).toBeVisible();
-    expect(screen.getByText("search_docs")).toBeInTheDocument();
+    expect(screen.getByText("Searched the docs")).toBeInTheDocument();
     const box = screen.getByRole("textbox", { name: "Reply to the customer" });
     expect(box).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Claim" }));
@@ -74,5 +74,22 @@ describe("Conversation", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send reply" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("database unavailable");
     expect(box).toHaveValue("hello");
+  });
+
+  it("puts avatars beside the transcript: the customer, the assistant, and the operator's initials", async () => {
+    const lines = [
+      ...messages,
+      { id: 3, author: "assistant", text: "Passing you to a person.", at: "2026-11-30T10:00:02Z" },
+      { id: 4, author: "operator", text: "Bruno here", at: "2026-11-30T10:01:00Z", operatorName: "Bruno Lima" },
+    ];
+    const fetchFn = fakeFetch({
+      "GET /handoffs/c1": () => [200, { handoff: handoff("assigned", "Bruno Lima"), messages: lines, toolCalls: [] }],
+    });
+    render(<Conversation api={new ConsoleApi({ token: "t", operator: "Ana" }, fetchFn)} id="c1" pollMs={0} />);
+    const transcript = await screen.findByRole("list", { name: "Conversation with the customer" });
+    const items = transcript.querySelectorAll("li");
+    expect(items[0]?.querySelector(".pc-avatar--customer")).not.toBeNull();
+    expect(items[2]?.querySelector(".pc-avatar--assistant")).not.toBeNull();
+    expect(items[3]?.querySelector(".tr-avatar")).toHaveTextContent("BL");
   });
 });
