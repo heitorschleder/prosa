@@ -83,3 +83,18 @@ def test_load_corpus_rejects_non_openapi_json(tmp_path: Path, content: str) -> N
     (tmp_path / "vintem" / "data.json").write_text(content, encoding="utf-8")
     with pytest.raises(ValueError, match=r"vintem/data\.json"):
         load_corpus(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"openapi": "3.1.0", "paths": []},
+        {"openapi": "3.1.0", "tags": [{"description": "no name"}], "paths": {}},
+        {"openapi": "3.1.0", "paths": {"/x": {"get": {"parameters": [{"in": "query"}]}}}},
+    ],
+)
+def test_a_malformed_openapi_document_fails_naming_the_file(tmp_path: Path, spec: dict[str, object]) -> None:
+    (tmp_path / "vintem" / "openapi").mkdir(parents=True)
+    (tmp_path / "vintem" / "openapi" / "payments.json").write_text(json.dumps(spec), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"vintem/openapi/payments\.json"):
+        load_corpus(tmp_path)

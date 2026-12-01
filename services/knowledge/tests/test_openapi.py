@@ -129,3 +129,30 @@ def test_rendered_document_chunks_per_operation() -> None:
     headings = [c.heading for c in chunks]
     assert "Vintém Payments API > Payments > POST /payments/{id}/refunds" in headings
     assert "Vintém Payments API > Schemas > PaymentResponse" in headings
+
+
+def _with_path(item: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return {"openapi": "3.1.0", "info": {"title": "T"}, "paths": {"/things/{id}": item}, **extra}
+
+
+def test_ref_parameters_responses_and_bodies_render_by_name() -> None:
+    spec = _with_path(
+        {
+            "parameters": [{"in": "path", "name": "id", "required": True, "schema": {"type": "string"}}],
+            "get": {
+                "parameters": [{"$ref": "#/components/parameters/Page"}],
+                "requestBody": {"$ref": "#/components/requestBodies/Thing"},
+                "responses": {"404": {"$ref": "#/components/responses/NotFound"}},
+            },
+        }
+    )
+    section = render_openapi(spec).split("### GET /things/{id}", 1)[1]
+    assert "`id` (path, required): string" in section  # declared on the path item
+    assert "- `Page`" in section
+    assert "Request body: `Thing`" in section
+    assert "`404`: `NotFound`." in section
+
+
+def test_openapi_31_type_lists_render_as_alternatives() -> None:
+    spec = _with_path({}, components={"schemas": {"S": {"properties": {"n": {"type": ["string", "null"]}}}}})
+    assert "`n`: string or null" in render_openapi(spec)

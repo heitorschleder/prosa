@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-_METHODS = ("get", "post", "put", "patch", "delete")
+_METHODS = ("get", "post", "put", "patch", "delete", "head", "options", "trace")
 
 
 def render_openapi(spec: dict[str, Any]) -> str:
@@ -32,7 +32,8 @@ def render_openapi(spec: dict[str, Any]) -> str:
             if method in item:
                 op = item[method]
                 tag = (op.get("tags") or ["Other"])[0]
-                by_tag.setdefault(tag, []).append(_operation(method, path, op, default_security))
+                params = _merge_parameters(item.get("parameters", []), op.get("parameters", []))
+                by_tag.setdefault(tag, []).append(_operation(method, path, op, params, default_security))
 
     for tag, operations in by_tag.items():
         if not operations:
@@ -60,7 +61,24 @@ def _scheme(s: dict[str, Any]) -> str:
     return f"{where}. {s['description']}" if s.get("description") else where
 
 
-def _operation(method: str, path: str, op: dict[str, Any], default_security: list[dict[str, Any]]) -> str:
+def _merge_parameters(path_level: list[dict[str, Any]], own: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Path-item parameters apply to every operation; the operation's own win on (name, in)."""
+
+    def key(p: dict[str, Any]) -> tuple[str, str]:
+        return (p["$ref"], "") if "$ref" in p else (p["name"], p.get("in", ""))
+
+    merged = {key(p): p for p in path_level}
+    merged.update({key(p): p for p in own})
+    return list(merged.values())
+
+
+def _operation(
+    method: str,
+    path: str,
+    op: dict[str, Any],
+    params: list[dict[str, Any]],
+    default_security: list[dict[str, Any]],
+) -> str:
     lines = [f"### {method.upper()} {path}"]
     for key in ("summary", "description"):
         if op.get(key):
@@ -68,10 +86,12 @@ def _operation(method: str, path: str, op: dict[str, Any], default_security: lis
     security = op.get("security", default_security)
     names = [name for requirement in security for name in requirement]
     lines += ["", "Authentication: " + (", ".join(f"`{n}`" for n in names) if names else "none")]
-    params = op.get("parameters", [])
     if params:
         lines += ["", "Parameters:"]
         for p in params:
+            if "$ref" in p:
+                lines.append(f"- {_ref_name(p)}")
+                continue
             flags = p.get("in", "")
             if p.get("required"):
                 flags += ", required"
@@ -84,6 +104,9 @@ def _operation(method: str, path: str, op: dict[str, Any], default_security: lis
     if responses:
         lines += ["", "Responses:"]
         for code, response in responses.items():
+            if "$ref" in response:
+                lines.append(f"- `{code}`: {_ref_name(response)}.")
+                continue
             line = f"- `{code}`: {response.get('description', '').rstrip('.')}."
             schema = _content_schema(response)
             if schema:
@@ -94,7 +117,13 @@ def _operation(method: str, path: str, op: dict[str, Any], default_security: lis
     return "\n".join(lines)
 
 
+def _ref_name(obj: dict[str, Any]) -> str:
+    return f"`{obj['$ref'].rsplit('/', 1)[-1]}`"
+
+
 def _content_schema(holder: dict[str, Any]) -> str:
+    if "$ref" in holder:
+        return _ref_name(holder)
     for media in holder.get("content", {}).values():
         if "schema" in media:
             return _type(media["schema"])
@@ -103,8 +132,10 @@ def _content_schema(holder: dict[str, Any]) -> str:
 
 def _type(schema: dict[str, Any]) -> str:
     if "$ref" in schema:
-        return f"`{schema['$ref'].rsplit('/', 1)[-1]}`"
+        return _ref_name(schema)
     kind = schema.get("type", "object")
+    if isinstance(kind, list):  # OpenAPI 3.1: ["string", "null"]
+        kind = " or ".join(str(k) for k in kind)
     if kind == "array":
         return f"array of {_type(schema.get('items', {}))}"
     text = f"{kind}, {schema['format']}" if schema.get("format") else str(kind)

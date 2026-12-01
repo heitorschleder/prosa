@@ -68,7 +68,10 @@ def _openapi_markdown(raw: str, name: str) -> str:
         raise ValueError(f"{name} is not valid JSON: {e}") from e
     if not isinstance(spec, dict) or "openapi" not in spec or "paths" not in spec:
         raise ValueError(f"{name} is not an OpenAPI document (no `openapi` and `paths`)")
-    return render_openapi(spec)
+    try:
+        return render_openapi(spec)
+    except (KeyError, TypeError, AttributeError) as e:
+        raise ValueError(f"{name} is not an OpenAPI document this loader can render: {e!r}") from e
 
 
 def _title(text: str, file: Path) -> str:
