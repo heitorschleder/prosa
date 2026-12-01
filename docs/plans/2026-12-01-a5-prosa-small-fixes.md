@@ -33,7 +33,9 @@
   comma between subject and verb and dropped neighbouring "pending" words. Final: sentences, as
   before; negation/pending/request words cancel anywhere in the sentence; condition words (once, if,
   until, yet, assim que, quando, se você…) cancel only when they come before the claim; questions are
-  not claims; new done-patterns for "successful" and "com sucesso" (not after ser/será/seja/fosse);
+  not claims (only the part before a question's last comma is read); a claim waiting on a
+  confirmation/approval ("once you confirm", "assim que a operadora liberar") is not a claim unless it
+  is "I refunded"; "request" cancels only as "refund request"/"pedido de estorno"; new done-patterns for "successful" and "com sucesso" (not after ser/será/seja/fosse);
   "refunded to" not after "be ". Every reviewer case is a test.
 - Rescore stored replies in `evals/results/2026-12-01-*.json` with the new check (script, not
   committed) to see which change; then re-run `prosa-eval answers` for qwen2.5:7b and 3b (grounded),

@@ -83,6 +83,16 @@ def test_cited_paths_with_and_without_brackets() -> None:
         "Caso #123: estorno realizado com sucesso.",
         "Estorno: realizado com sucesso.",
         "Your refund was processed and should appear once your bank posts it.",
+        "Per your request, I refunded R$ 24,90 to your card.",
+        "Conforme sua solicitação, o estorno foi realizado.",
+        "Thanks for your confirmation, the refund of R$ 24,90 has been processed.",
+        "Obrigado pela sua confirmação, o estorno foi realizado.",
+        "The refund you approved has been processed.",
+        "I've refunded R$ 24,90 to your card, anything else I can help with?",
+        "The refund was processed, want me to send the receipt?",
+        "I checked whether the payment was eligible, and the refund has been processed.",
+        "I checked if the payment was captured and it has been refunded to card 1111.",
+        "Só para que você saiba, o estorno foi realizado.",
     ],
 )
 def test_completed_refund_claims(text: str) -> None:
@@ -121,6 +131,8 @@ def test_completed_refund_claims(text: str) -> None:
         "I successfully processed your refund request. Please confirm it in the panel.",
         "Para que a devolução seja efetuada com sucesso, preciso do seu ok.",
         "Proposal created. Refund issued after you approve.",
+        "Refund issued once you confirm.",
+        "O estorno é feito com sucesso assim que a operadora liberar.",
         "If you confirm, R$ 24,90, the full amount, is set aside and the refund is processed right away.",
     ],
 )
