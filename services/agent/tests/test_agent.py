@@ -139,3 +139,21 @@ def test_history_changed_during_the_turn_is_a_conflict(
     with pytest.raises(ConversationChanged):
         agent(world, ScriptedModel(operator_acts_meanwhile)).respond(db(conn), cid, "hi")
     assert [m["role"] for m in ConversationStore().transcript(conn, cid)] == ["event"]
+
+
+def test_transcript_reports_whether_each_tool_call_failed(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    p = world.vintem.add(payment(amount=5_000))
+    missing = str(uuid.uuid4())
+    model = ScriptedModel(
+        call("get_payment", payment_id=p["id"]),
+        call("get_payment", payment_id=missing),
+        say("One found, one not."),
+    )
+    agent(world, model).respond(db(conn), cid, f"Look up {p['id']} and {missing}")
+    calls = [c for m in ConversationStore().transcript(conn, cid) for c in m.get("toolCalls", [])]
+    assert calls == [
+        {"name": "get_payment", "arguments": {"payment_id": p["id"]}, "isError": False},
+        {"name": "get_payment", "arguments": {"payment_id": missing}, "isError": True},
+    ]

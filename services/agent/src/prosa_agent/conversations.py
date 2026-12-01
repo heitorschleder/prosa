@@ -123,21 +123,34 @@ class ConversationStore:
         return customer_view(conn, conversation_id, after)
 
     def transcript(self, conn: psycopg.Connection, conversation_id: uuid.UUID) -> list[dict[str, Any]]:
-        """What the operator sees: their messages, the replies, tool calls and events."""
+        """What the operator sees: messages, replies, tool calls (and whether each failed), events."""
         rows = conn.execute(
-            "SELECT role, content, tool_calls, tool_name, created_at FROM agent.messages"
-            " WHERE conversation_id = %s ORDER BY id",
+            "SELECT role, content, tool_calls, tool_name, tool_call_id, is_error, created_at"
+            " FROM agent.messages WHERE conversation_id = %s ORDER BY id",
             (conversation_id,),
         ).fetchall()
+        failed = {
+            call_id: bool(is_error)
+            for role, _, _, _, call_id, is_error, _ in rows
+            if role == "tool" and call_id
+        }
         out: list[dict[str, Any]] = []
-        for role, content, tool_calls, tool_name, created_at in rows:
+        for role, content, tool_calls, tool_name, _, _, created_at in rows:
             entry: dict[str, Any] = {"role": role, "content": content, "at": created_at.isoformat()}
             if tool_calls:
-                entry["toolCalls"] = [{"name": c["name"], "arguments": c["arguments"]} for c in tool_calls]
+                entry["toolCalls"] = [_traced(c, failed) for c in tool_calls]
             if tool_name:
                 entry["toolName"] = tool_name
             out.append(entry)
         return out
+
+
+def _traced(call: dict[str, Any], failed: dict[str, bool]) -> dict[str, Any]:
+    """A stored tool call for the operator; `isError` only when its result was stored."""
+    traced: dict[str, Any] = {"name": call["name"], "arguments": call["arguments"]}
+    if call.get("id") in failed:
+        traced["isError"] = failed[call["id"]]
+    return traced
 
 
 CUSTOMER_AUTHORS = {"user": "customer", "assistant": "assistant", "operator": "operator", "event": "system"}
