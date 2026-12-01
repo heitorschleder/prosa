@@ -10,13 +10,18 @@ test("records a buyer tracking an order and asking for a person", async ({ brows
   const rita = operator("Rita");
   const page = await recordingPage(browser);
 
-  // Balaio's storefront does not embed Prosa; the demo adds the one script tag a merchant would.
+  // Balaio's storefront embeds the widget itself when its web container has PROSA_WIDGET_URL
+  // (balaio ADR 0014); vitrine sets it when it starts both.
   await page.goto(`${STORE_URL}/products/${productId}`);
   await expect(page.getByRole("heading", { name: "Café moído para coado 250 g" })).toBeVisible();
-  await page.addScriptTag({ url: `${AGENT_URL}/widget/widget.js` });
+  const launcher = page.getByRole("button", { name: "Chat with support" });
+  await expect(
+    launcher,
+    `the storefront shows no widget: start Balaio with PROSA_WIDGET_URL=${AGENT_URL}/widget/widget.js`,
+  ).toBeVisible({ timeout: 10_000 });
   await hold(page, 1000);
 
-  await page.getByRole("button", { name: "Chat with support" }).click();
+  await launcher.click();
   const chat = page.frameLocator('iframe[title="Support chat"]');
   const box = chat.getByRole("textbox", { name: "Message" });
   await expect(box).toBeVisible();
