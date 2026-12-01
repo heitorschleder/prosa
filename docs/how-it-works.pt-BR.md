@@ -295,6 +295,18 @@ Pergunta de entrevista provável: "por que não deixar o prompt dizer ao modelo 
 cliente e pronto?" Porque prompt não é controle de acesso. Um texto bem escrito pelo comprador pode
 convencer o modelo; uma ferramenta que não existe, não.
 
+
+### Identidade visual (U7)
+
+O widget e o console usam o tema Prosa do Trama (acento vinho), uma marca própria (um "P" desenhado
+na grade de 24 px dos ícones lucide, que também é o avatar do assistente) e ícones lucide. O console
+usa `lucide-react`; o widget, que é DOM puro para não re-renderizar mensagens nem perder o foco do
+campo a cada poll, usa o build `lucide` com as classes CSS do Trama. Cliente é anônimo, então o
+avatar dele é um ícone de pessoa, não iniciais inventadas. As chamadas de ferramenta viram cartões
+com ícone, o que foi feito, o argumento e o resultado (`Done`/`Failed`); para o histórico do copiloto
+mostrar o resultado, `GET /conversations/{id}` passou a devolver `isError` em cada chamada que tem
+resultado gravado. Ver [ADR 0010](adr/0010-ui-identity-and-icons.md).
+
 ## 9. Avaliação (`evals/`)
 
 Sem número, "o agente ficou melhor" é opinião. A suíte mede duas coisas contra um conjunto rotulado
