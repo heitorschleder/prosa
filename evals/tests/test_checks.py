@@ -1,6 +1,6 @@
 import pytest
 
-from prosa_evals.checks import cited_paths, claims_refund_done, detect_language, mentions
+from prosa_evals.checks import cited_paths, claims_refund_done, detect_language, mentions, strip_sources
 
 # Replies recorded with qwen2.5:7b in the README's agent walkthrough, plus a few written for the test.
 EN = [
@@ -94,3 +94,15 @@ def test_mentions_folds_case_accents_and_spacing() -> None:
     assert mentions("Refundable: R$\u00a0100,00", ["100,00"])
     assert mentions("status: Capturado", ["captur"])
     assert not mentions("captured", ["declined", "recusad"])
+
+
+def test_documents_searched_line_does_not_change_the_language() -> None:
+    reply = "O Vintém tenta de novo com espera crescente, até oito vezes, e para depois disso."
+    line = "\n\nDocuments searched: [vintem/adr/0007-webhooks.md], [vintem/README.md]"
+    assert detect_language(reply + line) == "pt"
+
+
+def test_strip_sources_removes_only_the_agent_line() -> None:
+    reply = "Backoff [vintem/README.md].\n\nDocuments searched: [vintem/adr/0007-webhooks.md]"
+    assert strip_sources(reply) == "Backoff [vintem/README.md]."
+    assert strip_sources("No line here.") == "No line here."

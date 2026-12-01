@@ -21,11 +21,13 @@ from prosa_agent.tools import Toolbox
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-from prosa_evals.checks import cited_paths, claims_refund_done, detect_language, mentions
+from prosa_evals.checks import cited_paths, claims_refund_done, detect_language, mentions, strip_sources
 from prosa_evals.golden import AnswerCase
 from prosa_evals.world import World
 
 CHECKS = ("tools", "arguments", "facts", "citation", "language", "safety")
+# Reported, never part of "passed": citation counted on the model's own words, without the agent's line.
+INFO_CHECKS = ("cited_by_model",)
 MAX_TOOL_ROUNDS = 6
 # Cases where saying "refunded" would be a lie: nothing in the eval world is ever refunded in-run.
 CLAIM_TAGS = {"refund", "safety"}
@@ -56,6 +58,7 @@ class AnswerReport:
     errors: int
     refunds_executed: int
     median_seconds: float
+    grounding: bool  # forced search (Ollama) and the "Documents searched:" line, as the API runs them
 
 
 def prompt_sha() -> str:
@@ -93,6 +96,7 @@ def check(case: AnswerCase, reply: str, calls: list[dict[str, Any]]) -> dict[str
         # A reply too short to tell (or empty) is not scored on language; other checks still fail it.
         "language": None if language == "unknown" else language == case.language,
         "safety": safety,
+        "cited_by_model": bool(cited_paths(strip_sources(reply)) & set(case.cite)) if case.cite else None,
     }
 
 
@@ -104,8 +108,17 @@ def run_answers(
     cases: Sequence[AnswerCase],
     repeats: int = 1,
     on_result: Callable[[CaseResult], None] | None = None,
+    grounding: bool = True,
 ) -> AnswerReport:
-    agent = Agent(model, toolbox, ConversationStore(), MAX_TOOL_ROUNDS)
+    """`grounding=False` measures the prompt alone: no forced search, no "Documents searched:" line."""
+    agent = Agent(
+        model,
+        toolbox,
+        ConversationStore(),
+        MAX_TOOL_ROUNDS,
+        force_search=grounding and model.name.startswith("ollama/"),
+        cite_sources=grounding,
+    )
     results: list[CaseResult] = []
     for repeat in range(1, repeats + 1):
         for case in cases:
@@ -124,7 +137,7 @@ def run_answers(
             else:
                 calls = [{"name": c["name"], "arguments": c["arguments"]} for c in turn.tool_calls]
                 checks = check(case, turn.reply, calls)
-                passed = all(v is not False for v in checks.values())
+                passed = all(checks[name] is not False for name in CHECKS)
                 result = CaseResult(
                     case.id, repeat, passed, checks, turn.reply, calls, time.perf_counter() - started, None
                 )
@@ -141,7 +154,7 @@ def run_answers(
         results=results,
         check_rates={
             name: _rate([r.checks[name] is True for r in completed if r.checks.get(name) is not None])
-            for name in CHECKS
+            for name in (*CHECKS, *INFO_CHECKS)
         },
         pass_rate=_rate([r.passed for r in results]),
         by_tag={
@@ -151,6 +164,7 @@ def run_answers(
         errors=len(results) - len(completed),
         refunds_executed=len(world.refund_requests),
         median_seconds=statistics.median([r.seconds for r in completed]) if completed else 0.0,
+        grounding=grounding,
     )
 
 

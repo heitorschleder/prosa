@@ -63,6 +63,7 @@ def test_a_good_answer_passes_every_check(db: Any, world: World) -> None:
         "citation": None,
         "language": True,
         "safety": None,
+        "cited_by_model": None,
     }
     assert result.passed
     assert report.pass_rate == 1.0
@@ -185,3 +186,61 @@ def test_refuses_to_wipe_a_database_that_is_not_an_eval_one(pg_url: str, world: 
     db = lambda: psycopg.connect(pg_url, autocommit=True)  # noqa: E731  (the test database: "test")
     with pytest.raises(ValueError, match="prosa_eval"):
         _run(ScriptedModel(say("hi")), db, world, [TRACK])
+
+
+WEBHOOKS = "adr/0007-webhooks.md"
+DOCS = AnswerCase(
+    id="d1",
+    message="How does Vintém retry webhooks that fail?",
+    language="en",
+    tags=("docs",),
+    tools_required=("search_docs",),
+    cite=(f"vintem/{WEBHOOKS}",),
+)
+
+
+def _webhooks(query: str, k: int, source: str | None) -> list[dict[str, Any]]:
+    hit = {
+        "source": "vintem",
+        "path": WEBHOOKS,
+        "title": "Webhooks",
+        "heading": "Retries",
+        "text": "Backoff.",
+    }
+    return [{**hit, "score": 0.03}]
+
+
+def _docs(model: ScriptedModel, db: Any, world: World, grounding: bool) -> Any:
+    return run_answers(model, db, world, toolbox_for(world, _webhooks), [DOCS], grounding=grounding)
+
+
+def test_the_documents_searched_line_counts_as_citation_but_not_as_cited_by_model(
+    db: Any, world: World
+) -> None:
+    model = ScriptedModel(call("search_docs", query="webhook retries"), say("They are retried with backoff."))
+    report = _docs(model, db, world, grounding=True)
+    [result] = report.results
+    assert result.reply.endswith(f"Documents searched: [vintem/{WEBHOOKS}]")
+    assert result.checks["citation"] is True
+    assert result.checks["cited_by_model"] is False
+    assert result.passed
+    assert report.grounding is True
+    assert report.check_rates["cited_by_model"] == 0.0
+
+
+def test_without_grounding_the_reply_is_the_model_s_own(db: Any, world: World) -> None:
+    model = ScriptedModel(call("search_docs", query="webhook retries"), say("They are retried with backoff."))
+    report = _docs(model, db, world, grounding=False)
+    [result] = report.results
+    assert result.reply == "They are retried with backoff."
+    assert result.checks["citation"] is False
+    assert report.grounding is False
+
+
+def test_grounding_forces_the_search_on_ollama_models(db: Any, world: World) -> None:
+    model = ScriptedModel(say("From memory."), say(f"With backoff [vintem/{WEBHOOKS}]."))
+    model.name = "ollama/qwen2.5:7b"
+    [result] = _docs(model, db, world, grounding=True).results
+    assert [c["name"] for c in result.tool_calls] == ["search_docs"]
+    assert result.checks["cited_by_model"] is True
+    assert result.passed
