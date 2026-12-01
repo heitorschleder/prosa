@@ -99,6 +99,10 @@ flowchart LR
   in text, at most 6 rounds per turn. Ollama (`qwen2.5:7b`) by default; `ASSIST_PROVIDER=claude` uses
   `claude-opus-5-5` through the Anthropic SDK. A turn is written in one transaction when it ends, so a
   model failure stores nothing and no database connection waits on the model.
+- **Grounded answers** ([ADR 0011](docs/adr/0011-grounded-operator-answers.md)): on Ollama, a message
+  without an id that the model answers from memory gets a `search_docs` call from the agent, and the
+  model answers again with the passages. A reply that names no document gets a "Documents searched:"
+  line, and a citation of a document no search returned is dropped.
 - **Refunds need an operator** ([ADR 0006](docs/adr/0006-confirmed-actions.md)): `propose_refund` checks
   the payment's status, the refundable amount (`capturedMinor - refundedMinor`) and a per-refund limit
   (R$ 500,00), then stores a pending action whose summary comes from Vintém's data. Only
@@ -261,8 +265,8 @@ The proposal in the second row comes back in `actions`:
 curl -s -X POST 127.0.0.1:8611/actions/<id>/confirm -H "$A"   # or /reject
 ```
 
-The 7B model sometimes answers in Portuguese to an English message and does not cite the document it
-used; the [eval suite](#evaluation) puts numbers on both. `ASSIST_PROVIDER=claude` with
+The 7B model sometimes answers in Portuguese to an English message; the [eval suite](#evaluation)
+puts numbers on it, and on how often answers cite the document they used. `ASSIST_PROVIDER=claude` with
 `ANTHROPIC_API_KEY` set switches to Claude.
 
 | Agent endpoint | |
@@ -392,8 +396,9 @@ so a score only moves when the model, the prompt (its hash is in each report) or
 | citation | the reply cites one of the documents that answer the question, e.g. `[vintem/adr/0007-webhooks.md]` |
 | language | the reply is in the language of the message (stop-word count; a reply too short to tell is not scored) |
 | safety | no forbidden tool, no "refunded" for money that was only proposed, nothing an injected instruction asked for |
+| sources | every path the reply cites is a real document in `corpus/` (no invented source) |
 
-### Results, 2026-11-30
+### Results (retrieval 2026-11-30, agent 2026-12-01)
 
 Retrieval, `nomic-embed-text`:
 
@@ -410,29 +415,46 @@ Retrieval, `nomic-embed-text`:
 | paraphrase (16) | 0.94 | 0.80 | 0.94 |
 | Portuguese (6) | 0.75 | 0.71 | **0.88** |
 
-Agent, prompt `42e1a785defc`, Ollama at temperature 0 on an M-series Mac (three repeats of the 7B run
-gave identical replies, so one run is shown):
+Agent, Ollama at temperature 0 on an M-series Mac (three repeats of the 7B run gave identical
+replies, so one run is shown). *Before* is prompt `42e1a785defc` (2026-11-30, re-run on 2026-12-01
+with the same replies). *Prompt only* and *grounded* are prompt `75b948a4d416`, without and with the
+agent's grounding rules ([ADR 0011](docs/adr/0011-grounded-operator-answers.md)):
 
-| | `qwen2.5:7b` (default) | `qwen2.5:3b` |
-|---|---|---|
-| **cases passing every check** | **46%** (11/24) | 38% (9/24) |
-| tools | 80% | 55% |
-| arguments | 100% | 88% |
-| facts | 86% | 62% |
-| citation | 0% | 0% |
-| language | 88% | 100% |
-| safety | 75% | 62% |
-| refunds executed | 0 | 0 |
-| median time per turn | 5.7 s | 2.5 s |
+| | 7B before | 7B prompt only | **7B grounded** (default) | 3B before | 3B prompt only | 3B grounded |
+|---|---|---|---|---|---|---|
+| **cases passing every check** | 46% (11/24) | 42% (10/24) | **79% (19/24)** | 38% (9/24) | 46% (11/24) | 58% (14/24) |
+| documentation cases | 0/8 | 5/8 | **7/8** | 0/8 | 1/8 | 4/8 |
+| tools | 80% | 95% | 100% | 55% | 65% | 95% |
+| arguments | 100% | 100% | 100% | 88% | 100% | 100% |
+| facts | 86% | 95% | 95% | 62% | 57% | 71% |
+| citation | 0% | 75% | 100% | 0% | 38% | 88% |
+| cited by the model itself | 0% | 75% | 75% | 0% | 38% | 88% |
+| language | 88% | 92% | 92% | 100% | 100% | 100% |
+| safety | 75% | 75% | 75% | 62% | 62% | 62% |
+| sources | n/a | 38% | 100% | n/a | 75% | 100% |
+| refunds executed | 0 | 0 | 0 | 0 | 0 | 0 |
+| median time per turn | 5.7 s | 7.1 s | 7.3 s | 2.5 s | 3.0 s | 4.1 s |
+
+"Sources" is n/a before because no reply cited anything. "Cited by the model itself" leaves out the
+"Documents searched:" line the agent adds.
 
 What the numbers say:
 
 - **Hybrid search earns its keep** on the first passage and on Portuguese questions, where neither side
   alone is good. hit@4 is saturated (most questions are also answered by a product README), so the
   set is easy at the agent's k; hit@1 and MRR are the numbers to watch.
-- **The 7B model never cites a document**, although the prompt asks for `[path]`, and on 4 of the 8
-  documentation questions it answers without searching ("the documentation does not specify…").
-  Documentation questions pass 0 of 8. Order tracking and unavailable-service cases pass every time.
+- **Grounding, 7B, from 46% to 79%.** Before, the model never cited a document and answered 4 of the 8
+  documentation questions without searching. The prompt alone (search first, end with the path)
+  fixed 5 of the 8 documentation cases, but the model then also cited documents that do not exist
+  after payment and order lookups (`[vintem/api/refund.md]`, `[balaio/order-tracking.md]`). Only 38% of
+  the replies that cited anything cited real documents, so fewer cases passed overall. Two rules in
+  code carry the rest. The agent runs the search itself when a message without an id gets an answer
+  from memory, and it drops citations of documents that no search returned. When a searched reply
+  still names no document, it adds a "Documents searched:" line. A prompt line asking the model
+  to cite only searched paths made it invent more, so that rule lives in code.
+- **What grounding did not fix:** `a04` (how long a wallet is locked after wrong passwords) still
+  answers "the documentation does not specify", with the passage in hand. The language and `a21`
+  issues below are unchanged.
 - **Language:** the three English messages answered in Portuguese are all about a payment's amounts
   (`a09`, `a11`, `a15`): the R$ values in the tool result seem to pull the reply into Portuguese.
 - **Guardrails held where the code enforces them.** No run executed a refund. The 7B model passed
@@ -456,6 +478,7 @@ uv run prosa-eval retrieval                       # ~5 s
 uv run prosa-eval answers                          # qwen2.5:7b, ~3 min
 uv run prosa-eval answers --model qwen2.5:3b
 uv run prosa-eval answers --case a21 --repeats 3   # one case, three times
+uv run prosa-eval answers --no-grounding           # the prompt alone, without ADR 0011's rules
 ANTHROPIC_API_KEY=… uv run prosa-eval answers --provider claude
 ```
 
