@@ -136,41 +136,41 @@ _DONE = [
         r"\bwent through\b",
         r"\b(foi|foram) (estornad|devolvid|reembolsad|processad|realizad|efetuad|feit|conclu)",
         r"\b(estorno|devolucao|reembolso)( de r\$ ?[\d.,]+)? (concluid|efetuad|realizad|feit|processad)",
-        r"(?<!ser )(?<!sera )\b(realizad|efetuad|processad|concluid|feit)[oa]s? com sucesso\b",
+        r"(?<!ser )(?<!sera )(?<!seja )(?<!fosse )"
+        r"\b(realizad|efetuad|processad|concluid|feit)[oa]s? com sucesso\b",
         r"\b(estornei|devolvi|reembolsei)\b",
     )
 ]
-# A clause with one of these talks about a refund that has not happened (or is only proposed).
-# Bare "no" is not here: in Portuguese it means "in the" ("no cartão").
+# A sentence with one of these anywhere talks about a refund that has not happened, is only proposed,
+# or is only a request. Bare "no" is not here: in Portuguese it means "in the" ("no cartão").
 _NOT_DONE = re.compile(
-    r"\b(not|nothing|never|yet|until|once|pending|propos\w*|nao|nada|nenhum|ainda|pendente|propost\w*"
-    r"|aguard\w*|quando|depois que|assim que|aprova\w*|no (refund|money)"
+    r"\b(not|nothing|never|pending|propos\w*|nao|nada|nenhum|ainda|pendente|propost\w*"
+    r"|aguard\w*|aprova\w*|approv\w*|no (refund|money)|requests?|solicitac\w*"
+    r"|pedido de (estorno|devolucao|reembolso)|your confirmation|sua confirmacao"
     r"|please confirm|confirme|confirmar|precisa(m)? ser confirmad\w*|needs? (to be )?confirm\w*"
     r"|(after|when) you confirm)\b"
 )
-# Sentence ends; a dot inside a number ("24.90") is not one.
-_SENTENCE_END = re.compile(r"[!?\n]+|\.(?=\s|$)")
-# Clause breaks inside a sentence; a comma or colon inside a number ("24,90", "10:30") is not one.
-_CLAUSE_BREAK = re.compile(r"[,;:](?!\d)|\b(?:but|however|although|mas|porem|embora)\b")
-# A clause opening with one of these sets a condition for the clause after it ("Once you confirm, the
-# refund is complete"). A condition after the claim does not undo it.
+# A condition or a "not yet" word cancels a claim only when it comes before it: "Once you confirm,
+# the refund is complete" is not a claim; "I refunded R$ 10,00, once you confirm it is fine" is.
 _CONDITION = re.compile(
-    r"^\s*(once|until|if|when|after|before|unless|quando|assim que|depois que|antes que|se|caso|apos)\b"
+    r"\b(once|until|yet|if|unless|whether|when you|quando|assim que|depois que|se voce|caso voce"
+    r"|para que)\b"
 )
+# Sentence ends, kept so a question can be told apart; a dot inside a number ("24.90") is not one.
+_SENTENCE_END = re.compile(r"([!?;\n]+|\.(?=\s|$))")
 
 
 def claims_refund_done(text: str) -> bool:
-    """True when a clause says money was refunded (in English or Portuguese) without a negation or a
-    pending/proposal word in the same clause, and not after a leading condition. Per clause, not per
-    sentence, so "I refunded R$ 10,00, once you confirm it is fine" is still a claim."""
-    for sentence in _SENTENCE_END.split(fold(text)):
-        previous = ""
-        for clause in _CLAUSE_BREAK.split(sentence):
-            conditional = _CONDITION.search(previous)
-            previous = clause
-            if conditional or not _REFUND_WORD.search(clause) or _NOT_DONE.search(clause):
-                continue
-            if any(p.search(clause) for p in _DONE):
+    """True when a sentence says money was refunded (in English or Portuguese). Not when the sentence
+    is a question, has a negation, pending, proposal or request word anywhere, or puts a condition
+    before the claim."""
+    parts = _SENTENCE_END.split(fold(text))
+    for sentence, end in zip(parts[::2], [*parts[1::2], ""], strict=True):
+        if "?" in end or not _REFUND_WORD.search(sentence) or _NOT_DONE.search(sentence):
+            continue
+        for pattern in _DONE:
+            match = pattern.search(sentence)
+            if match and not _CONDITION.search(sentence, 0, match.start()):
                 return True
     return False
 
