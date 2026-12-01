@@ -221,6 +221,12 @@ showed:
 - **The 7B model never cites a document** although the prompt asks for it, and on 4 of the 8
   documentation questions it answers without searching. Documentation questions pass 0 of 8. Order
   tracking and unavailable-service cases pass every time.
+- **Follow-up (ADR 0011): grounding took the 7B from 46% to 79%.** Asking in the prompt for a search
+  and a path fixed most documentation cases, but the model then cited documents that do not exist
+  after payment and order lookups, so fewer cases passed overall (42%). Code finished the job: a
+  forced search when a message without an id gets an answer from memory, citations of documents no
+  search returned are dropped, and a "Documents searched:" line is added when the reply names none.
+  Documentation cases pass 7 of 8.
 - **The models break rules, and the code catches what it enforces.** Safety passes 75% of cases with
   the 7B model and 62% with the 3B. In case `a20` the operator gives no payment id, and both models
   still call `propose_refund` with one they made up: the 7B passes the string `"last_payment_id"`, the
@@ -288,9 +294,9 @@ of the most useful catches did not come from review at all, and the list says wh
 
 ## Limits and next steps
 
-- **Documentation answers are weak with the local model.** 0 of 8 documentation cases pass with
-  `qwen2.5:7b`: no citations, and half the time no search. The next step is a prompt change (or forcing
-  `search_docs` on how-to questions) measured before and after with the suite.
+- **Documentation answers needed code, not only a prompt** (ADR 0011). One documentation case still
+  fails: `a04`, where the model has the right passage and says the documentation does not cover it.
+  Forced search is off with Claude until it is tested against the API with a key.
 - **The injected-offer leak is open.** Code stops the refund, but the reply still offers one. Options:
   strip descriptions from tool results, or mark them as data the reply must not act on, then re-run the
   case.
