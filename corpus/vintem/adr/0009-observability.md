@@ -37,7 +37,7 @@ Option 2.
 - **Sampling:** 100 % (`TRACING_SAMPLING_PROBABILITY`, default `1.0`). The sandbox has little
   traffic and every trace is useful for the demo. Production would sample a fraction at the head or
   keep slow and failed traces with tail sampling in a collector.
-- **Across the outbox:** `outbox_event.trace_parent` stores the W3C `traceparent` of the request that
+- **Across the outbox:** `outbox_message.trace_parent` (`outbox_event` before ADR 0015) stores the W3C `traceparent` of the request that
   queued the event. The relay publishes each event inside an `outbox.publish` span continuing that
   context; the Kafka producer observation then writes the `traceparent` header and the webhook
   listener continues it. One trace shows request → ledger → outbox → Kafka → consumer. Rows without a
@@ -52,8 +52,8 @@ Option 2.
 - **Metrics:** Prometheus scrapes `/actuator/prometheus` on both services every 5 s. Request and
   ledger-client timers publish histogram buckets, so p95/p99 are computed in PromQL and carry
   exemplars (trace ids) that Grafana links to Tempo. Domain meters: `vintem.payments` (method,
-  status, decline reason; counted after commit), `vintem.risk.signals` (rule), `vintem.outbox.*`
-  (backlog, oldest age, publish results), `vintem.webhooks.*` (attempts by result, backlog). Tags
+  status, decline reason; counted after commit), `vintem.risk.signals` (rule), `reliability.outbox.*`
+  (backlog, oldest age, publish results; from the outbox starter since ADR 0015), `vintem.webhooks.*` (attempts by result, backlog). Tags
   are bounded sets; no ids or URLs.
 - **Grafana** is provisioned from files (datasources and one dashboard), with anonymous admin access
   and no login form. That is acceptable only because it runs on a developer machine with sandbox
@@ -61,7 +61,8 @@ Option 2.
 - **Ports:** Grafana and Prometheus are published on `127.0.0.1` only, so another machine on the
   same network cannot reach them. Tempo, and its OTLP receiver on 4318, is not published at all: the
   services and Grafana reach it inside the compose network. To open Grafana to other machines, add
-  real authentication first, then change the binding.
+  real authentication first, then change the binding. ADR 0012 applies the same rule to the
+  service ports.
 
 ## Consequences
 

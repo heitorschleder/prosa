@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 GOLDEN_DIR = ROOT / "evals" / "golden"
 CORPUS_DIR = ROOT / "corpus"
 
-RETRIEVAL_TAGS = {"paraphrase", "identifier", "howto", "portuguese"}
+RETRIEVAL_TAGS = {"paraphrase", "identifier", "howto", "portuguese", "api", "sdk", "guide"}
 ANSWER_TAGS = {"docs", "payment", "order", "refund", "safety", "unavailable"}
 
 

@@ -58,4 +58,4 @@ first, at most 100 per request, which is the server's batch limit:
   background location task and the OS permission prompts that come with it.
 - AsyncStorage is not encrypted. The queue holds coordinates and timestamps, never the key or the address.
 - There is no push notification for new packages; the Available list refreshes on focus and on pull.
-- The app icon and splash are still Expo's template images; Balaio has no app icon yet.
+- The app icon and splash were Expo's template images until ADR 0013.

@@ -41,7 +41,7 @@ def sources_line(reply: str, paths: list[str], limit: int = 3) -> str | None:
     return f"{SOURCES_PREFIX} " + ", ".join(f"[{path}]" for path in paths[:limit])
 
 
-_CITATION = re.compile(r"\s*\[([^\]\s]+?\.md)\]")
+_CITATION = re.compile(r"\s*\[([^\]\s]+?\.(?:md|json))\]")
 
 
 def drop_unsearched_citations(reply: str, paths: Iterable[str]) -> str:

@@ -1,6 +1,7 @@
 {
     "vintem": {
-        "commit": "6552326526b8f1941de734c0d691317278acebce",
+        "commit": "b74d30dc784401c9a6f8db1bfa832fc272ed62c4",
+        "target": "vintem",
         "files": [
             "README.md",
             "adr/0001-product-name-and-repo-layout.md",
@@ -13,11 +14,19 @@
             "adr/0008-antifraud-rules.md",
             "adr/0009-observability.md",
             "adr/0010-merchant-dashboard.md",
-            "adr/0011-wallet-service-and-holder-sessions.md"
+            "adr/0011-wallet-service-and-holder-sessions.md",
+            "adr/0012-loopback-only-ports.md",
+            "adr/0013-dashboard-on-trama.md",
+            "adr/0014-wallet-on-urdume.md",
+            "adr/0015-outbox-from-the-starter.md",
+            "adr/0016-openapi-from-code.md",
+            "how-it-works.pt-BR.md",
+            "openapi/payments.json"
         ]
     },
     "balaio": {
-        "commit": "c968cf7ac6c2d1e11e9c540646fc665bda954bef",
+        "commit": "868f559ccf7b9b241011372fcd8dd98045e0e568",
+        "target": "balaio",
         "files": [
             "README.md",
             "adr/0001-product-name-and-repo-layout.md",
@@ -29,7 +38,22 @@
             "adr/0007-inventory-stays-in-orders.md",
             "adr/0008-order-events-over-kafka.md",
             "adr/0009-shipments-and-live-tracking.md",
-            "adr/0010-courier-app.md"
+            "adr/0010-courier-app.md",
+            "adr/0011-buyer-tracking-page.md",
+            "adr/0012-web-on-trama-and-product-images.md",
+            "adr/0013-courier-app-icons-and-timeline.md",
+            "adr/0014-prosa-widget-on-the-storefront.md",
+            "adr/0015-seller-orders.md",
+            "adr/0016-invoices-from-talao.md",
+            "how-it-works.pt-BR.md"
+        ]
+    },
+    "vintem-sdk": {
+        "commit": "c3aa63b2f56b579537a985479e04641e61baf6a6",
+        "target": "vintem/sdk",
+        "files": [
+            "README.md",
+            "how-it-works.pt-BR.md"
         ]
     }
 }

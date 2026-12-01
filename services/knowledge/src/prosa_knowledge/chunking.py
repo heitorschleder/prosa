@@ -19,8 +19,9 @@ class Chunk:
 def chunk_markdown(markdown: str, *, title: str, max_chars: int = 1500) -> list[Chunk]:
     """Split a markdown document into chunks that carry their heading path.
 
-    Level-1 headings are the document's own title, so the path restarts from `title`; deeper
-    headings (`##` to `####`) extend it, e.g. ``"Vintém README > Running locally > Ports"``.
+    The first level-1 heading is the document's own title, so the path starts from `title`; a later
+    one starts a part (study guides have one per service) that heads the path; deeper headings
+    (`##` to `####`) extend it, e.g. ``"Vintém README > Running locally > Ports"``.
     Headings inside fenced code are text. A section longer than `max_chars` is split between
     paragraphs; a fenced code block is never split, even when it alone exceeds `max_chars`.
     """
@@ -34,7 +35,9 @@ def chunk_markdown(markdown: str, *, title: str, max_chars: int = 1500) -> list[
 
 def _sections(markdown: str) -> list[tuple[list[str], list[str]]]:
     sections: list[tuple[list[str], list[str]]] = [([], [])]
+    part: list[str] = []  # a later level-1 heading: one part of a multi-part guide
     path: list[str] = []
+    seen_title = False
     in_fence = False
     for line in markdown.splitlines():
         if _FENCE.match(line):
@@ -42,8 +45,13 @@ def _sections(markdown: str) -> list[tuple[list[str], list[str]]]:
         match = None if in_fence else _HEADING.match(line)
         if match:
             level = len(match.group(1))
-            path = [] if level == 1 else [*path[: level - 2], match.group(2)]
-            sections.append((list(path), []))
+            if level == 1:
+                part = [match.group(2)] if seen_title else []
+                seen_title = True
+                path = []
+            else:
+                path = [*path[: level - 2], match.group(2)]
+            sections.append(([*part, *path], []))
         else:
             sections[-1][1].append(line)
     return sections

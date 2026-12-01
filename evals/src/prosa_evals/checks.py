@@ -116,7 +116,7 @@ def strip_sources(text: str) -> str:
     return head if sep else text
 
 
-_PATH = re.compile(r"\b((?:vintem|balaio)/[\w./-]+?\.md)\b")
+_PATH = re.compile(r"\b((?:vintem|balaio)/[\w./-]+?\.(?:md|json))\b")
 
 
 def cited_paths(text: str) -> set[str]:

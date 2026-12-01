@@ -1,6 +1,7 @@
 # 0005 - Transactional outbox for payment events
 
-- Status: proposed
+- Status: proposed. The mechanism is unchanged, but since [ADR 0015](0015-outbox-from-the-starter.md) it
+  comes from the outbox starter: the table is `outbox_message` and the relay is the starter's.
 - Date: 2026-11-29
 
 ## Context and problem

@@ -8,6 +8,23 @@ webhooks, card antifraud rules, tracing and metrics, a documented load test and 
 dashboard. The digital account is in place too: a wallet service (sign-in, balance, statement, Pix
 between account holders) and a Flutter app.
 
+## Demo
+
+Recorded by Playwright against `docker compose up`, with sample data created through the APIs.
+
+The merchant dashboard: sign in with an API key, the payments list with today's figures, a
+R$ 20,00 refund on a captured card payment that shows up in its history, and a new API key shown once.
+
+![Merchant dashboard: payments list, a partial refund and a new API key](docs/images/demo-dashboard.gif)
+
+The wallet app (Flutter web build at 390 px): Ana sends R$ 12,34 to Bruno by email key through the
+three Pix steps, sees the receipt, the new line on home, then her statement and Pix keys tabs.
+
+<img src="docs/images/demo-wallet.gif" width="390" alt="Wallet app: sign in, send Pix by key, receipt, statement and Pix keys">
+
+To record them again, with the stack up and ffmpeg installed: `npm run demo` in `apps/dashboard`
+and in `apps/mobile/e2e` (see its [README](apps/mobile/e2e/README.md) for the web build).
+
 ## Architecture
 
 ```
@@ -15,21 +32,73 @@ services/ledger     Spring Boot 3.5, Java 21, Postgres 16, Flyway
 services/payments   Spring Boot 3.5, Java 21, Postgres 16, Flyway, Kafka (outbox relay, webhook consumer)
 services/wallet     Spring Boot 3.5, Java 21, Postgres 16, Flyway (account holders, sessions, Pix keys and transfers)
 libs/pix            BR Code (Pix copy-and-paste) encoding and parsing, shared by payments and wallet
+libs/reliability    Vendored outbox starter (spring-outbox-idempotency-starter); payments relays its events with it
 apps/dashboard      Next.js 16, React 19, TypeScript; server-side calls to payments only
 infra/              Tempo (traces), Prometheus (metrics), Grafana (dashboard), all in compose
 load/               k6 load test
 ```
 
-```
-merchant ──HTTP (API key)──▶ payments ──HTTP (Idempotency-Key)──▶ ledger
-                               │                                    │
-                               ├── payments DB                      └── ledger DB
-                               └── outbox ──relay──▶ Kafka topic vintem.payments.v1
-                                                          │
-merchant endpoint ◀──signed POST── dispatcher ◀── webhook_delivery ◀── webhook consumer
+```mermaid
+flowchart LR
+  merchant["Merchant server"] -- "HTTP + API key" --> payments
+  browser["Merchant (browser)"] --> dashboard["dashboard<br/>Next.js BFF"]
+  dashboard -- "API key from session cookie" --> payments
+  app["Wallet app<br/>Flutter"] -- "session token" --> wallet
 
-account holder ──HTTP (session token)──▶ wallet ──HTTP (Idempotency-Key)──▶ ledger
-                                           └── wallet DB
+  subgraph core["Vintém services"]
+    payments["payments<br/>Spring Boot"]
+    wallet["wallet<br/>Spring Boot"]
+    ledger["ledger<br/>Spring Boot"]
+  end
+
+  payments -- "Idempotency-Key payments:{operationId}" --> ledger
+  wallet -- "Idempotency-Key wallet:transfer:{id}" --> ledger
+
+  subgraph pg["Postgres 16"]
+    paymentsdb[("payments DB<br/>payments, outbox,<br/>webhook_delivery")]
+    walletdb[("wallet DB")]
+    ledgerdb[("ledger DB<br/>accounts, journal")]
+  end
+
+  payments --- paymentsdb
+  wallet --- walletdb
+  ledger --- ledgerdb
+
+  paymentsdb -- "outbox relay" --> kafka[["Kafka<br/>vintem.payments.v1"]]
+  kafka -- "webhook consumer" --> paymentsdb
+  payments -. "signed POST, retried" .-> endpoint["Merchant webhook endpoint"]
+
+  core -. "OTLP traces" .-> tempo["Tempo"]
+  prometheus["Prometheus"] -. "scrapes /actuator/prometheus" .-> core
+  grafana["Grafana"] --> tempo
+  grafana --> prometheus
+```
+
+A card capture, end to end (ADRs 0004, 0005, 0007):
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant M as Merchant server
+  participant P as payments
+  participant PDB as payments DB
+  participant L as ledger
+  participant K as Kafka
+  participant E as Merchant endpoint
+
+  M->>P: POST /payments/{id}/capture<br/>API key, Idempotency-Key
+  P->>PDB: reserve (one transaction): claim the key,<br/>lock the payment, insert operation PENDING
+  P->>L: POST /journal-entries<br/>Idempotency-Key = payments:{operationId}
+  L-->>P: entry posted (debits = credits)
+  P->>PDB: apply (one transaction): operation SUCCEEDED,<br/>payment CAPTURED, outbox row, stored response
+  P-->>M: 200 CAPTURED (same key again: stored response replayed)
+  Note over P,L: Ledger down: 503 with Retry-After, the operation stays PENDING.<br/>A retry or the background resumer posts it, once, under the same ledger key.
+  P->>K: outbox relay publishes payment.captured
+  K->>P: webhook consumer queues one delivery per endpoint
+  loop until 2xx, up to 8 attempts (15 s, 30 s, 60 s, ...)
+    P->>E: POST with webhook-id, webhook-signature (HMAC-SHA256)
+    E-->>P: 2xx, or error / timeout
+  end
 ```
 
 The ledger is the source of truth for every balance. Each change is a journal entry with two or more
@@ -47,6 +116,11 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0009](docs/adr/0009-observability.md): traces and metrics with Micrometer, OpenTelemetry, Tempo and Prometheus
 - [ADR 0010](docs/adr/0010-merchant-dashboard.md): merchant dashboard as a backend-for-frontend
 - [ADR 0011](docs/adr/0011-wallet-service-and-holder-sessions.md): wallet service, holder sessions, Pix transfers through the ledger
+- [ADR 0012](docs/adr/0012-loopback-only-ports.md): every published port bound to `127.0.0.1`
+- [ADR 0013](docs/adr/0013-dashboard-on-trama.md): dashboard on Trama; summary and operations endpoints for its figures and timeline
+- [ADR 0014](docs/adr/0014-wallet-on-urdume.md): wallet app on a vendored Urdume; tabs, balance card, stepped Pix flow
+- [ADR 0015](docs/adr/0015-outbox-from-the-starter.md): payment events through the vendored outbox starter
+- [ADR 0016](docs/adr/0016-openapi-from-code.md): payments serves an OpenAPI document generated from code; the build fails when the committed copy drifts
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -58,6 +132,7 @@ from the same Kafka topic as any other consumer and retried with exponential bac
 merchant endpoint never slows down a payment. Card payments are scored by four rules before the
 sandbox processor sees them.
 
+Case study (decisions, tests, load test, review findings): [docs/case-study.md](docs/case-study.md).
 Study guide in Portuguese: [docs/how-it-works.pt-BR.md](docs/how-it-works.pt-BR.md).
 
 ## Run locally
@@ -69,8 +144,10 @@ docker compose up --build
 ```
 
 The ledger listens on `http://localhost:8410`, payments on `http://localhost:8411`, the merchant
-dashboard on `http://localhost:8413` and the wallet on `http://localhost:8413` (set `LEDGER_PORT` /
-`PAYMENTS_PORT` / `DASHBOARD_PORT` / `WALLET_PORT` to change them). Compose loads sample
+dashboard on `http://localhost:8412` and the wallet on `http://localhost:8413` (set `LEDGER_PORT` /
+`PAYMENTS_PORT` / `DASHBOARD_PORT` / `WALLET_PORT` to change them). Every published port is bound
+to `127.0.0.1`, so other machines on your network cannot reach the stack
+([ADR 0012](docs/adr/0012-loopback-only-ports.md)). Compose loads sample
 accounts: a sandbox cash account, a fee revenue account, and two sample customer wallets. Ana's
 wallet starts with R$ 1.500,00.
 
@@ -108,6 +185,17 @@ the sandbox and admin ones needs it:
 ```bash
 export KEY='Authorization: Bearer vk_test_SamplePadariaCentralSandbox00001'
 ```
+
+The API is described by an OpenAPI 3 document generated from the code. The running service serves
+it without a key, and [`docs/openapi/payments.json`](docs/openapi/payments.json) is the committed
+copy that other repositories read:
+
+```bash
+curl -s localhost:8411/v3/api-docs        # JSON (YAML at /v3/api-docs.yaml)
+./gradlew :services:payments:updateOpenApi # after an API change: regenerate the copy, then commit it
+```
+
+`./gradlew build` (and CI) fails when the copy no longer matches the code.
 
 Create a Pix charge of R$ 45,90:
 
@@ -215,7 +303,17 @@ curl -s -X POST localhost:8411/risk/blocked-cards -H "$KEY" \
 Open `http://localhost:8412` and sign in with the sample key above
 (`vk_test_SamplePadariaCentralSandbox00001`). The dashboard lists the merchant's payments and lets
 it capture, void and refund them, create and revoke API keys, add and delete webhook endpoints, and
-read the delivery log with every attempt and a manual retry for failed deliveries.
+read the delivery log with every attempt and a manual retry for failed deliveries. The payments page
+opens with today's figures from `GET /payments/summary` (received by card capture or Pix, card approval rate, refunded; the
+sample merchant's figures are sandbox data), and each payment shows its history as a timeline from
+`GET /payments/{id}/operations`.
+
+| Payments | Payment |
+| --- | --- |
+| ![Payments list with today's figures](docs/screenshots/dashboard/payments-1440.png) | ![Payment with its history](docs/screenshots/dashboard/payment-1440.png) |
+
+The components and the theme come from Trama, the portfolio's shared React kit, vendored as a
+tarball in `apps/dashboard/vendor/` ([ADR 0013](docs/adr/0013-dashboard-on-trama.md)).
 
 The dashboard is a Next.js server: the browser never sees the API key. It stays in an `httpOnly`
 cookie and only server code calls the payments API with it ([ADR 0010](docs/adr/0010-merchant-dashboard.md)).
@@ -308,13 +406,13 @@ Five failed sign-ins in a row lock the CPF for 15 minutes (`429 too-many-attempt
 
 The Flutter app in [`apps/mobile`](apps/mobile/README.md) is the wallet's client: sign in as Ana
 or Bruno, see the balance and statement, send Pix by key or copy-and-paste code, and receive with
-a key or a code shown as QR and copy-and-paste text. It needs Flutter 3.35.7 (pinned for
+a key or a code shown as QR and copy-and-paste text. It needs Flutter 3.50.1 (pinned for
 [fvm](https://fvm.app) in `apps/mobile/.fvmrc`) and the wallet from `docker compose up`:
 
 ```bash
 cd apps/mobile
 fvm flutter pub get
-fvm flutter run -d chrome                     # or an iOS simulator
+fvm flutter run -d chrome                     # or an iOS simulator (iOS 15 or later)
 fvm flutter run -d <android-emulator> --dart-define=WALLET_URL=http://10.0.2.2:8413
 ```
 
@@ -349,8 +447,8 @@ latency (p50/p95/p99 per route), errors, connection pools and JVM metrics, payme
 |---|---|---|
 | `vintem_payments_total` | `method`, `status`, `reason` | New payments, counted after commit (replays are not counted) |
 | `vintem_risk_signals_total` | `rule` | Antifraud rules that fired |
-| `vintem_outbox_pending`, `vintem_outbox_oldest_age_seconds` | | Events not yet on Kafka, and how long the oldest has waited |
-| `vintem_outbox_published_total` | `result` | Relay publishes and failures |
+| `reliability_outbox_pending`, `reliability_outbox_oldest_age_seconds` | | Events not yet on Kafka, and how long the oldest has waited (from the outbox starter) |
+| `reliability_outbox_sent_total` | `result` | Relay publishes and failures |
 | `vintem_webhooks_attempts_seconds` | `result` (`success`, `http_error`, `network_error`) | Webhook send time and count |
 | `vintem_webhooks_backlog` | | Deliveries still pending |
 
@@ -413,6 +511,8 @@ Another merchant's payment, key, endpoint or delivery answers `404`.
 | `POST` | `/payments/pix` | `amountMinor`, `currency`, `description`, `expiresInSeconds`. `201` `PENDING` |
 | `GET` | `/payments` | Newest first. `limit` 1 to 100 (default 20), `startingAfter=<payment id>`; returns `data`, `hasMore` |
 | `GET` | `/payments/{id}` | A `PENDING` Pix charge past its expiry reads as `EXPIRED` |
+| `GET` | `/payments/{id}/operations` | The payment's captures, Pix settlement and refunds, oldest first: `type`, `amountMinor`, `status`, `failureReason`, `createdAt`, `completedAt` |
+| `GET` | `/payments/summary` | `from` (required), `to` (default now), `currency` (default `BRL`); window up to 31 days. Payments created in the window (`paymentCount`, `cardApproved`, `cardDeclined`) and money that moved in it (`volumeMinor` captured or paid, `refundedMinor`, `refundCount`) |
 | `POST` | `/payments/{id}/capture` | Optional `amountMinor` up to the authorized amount (default all). Once |
 | `POST` | `/payments/{id}/void` | `AUTHORIZED` only. No money moves |
 | `POST` | `/payments/{id}/refunds` | `amountMinor`; partial refunds add up to the captured amount |
@@ -525,7 +625,7 @@ sent from 8 threads (one transfer, money moves once); a ledger outage in the mid
 from both sides; copy-and-paste codes that are malformed, corrupted or name a key nobody holds;
 and CORS for the app running in a browser.
 
-The app has its own tests (Flutter 3.35.7), and an end-to-end suite that drives the web build
+The app has its own tests (Flutter 3.50.1), and an end-to-end suite that drives the web build
 against the wallet from compose ([`apps/mobile/e2e`](apps/mobile/e2e/README.md)):
 
 ```bash

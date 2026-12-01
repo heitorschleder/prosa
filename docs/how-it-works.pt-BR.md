@@ -47,7 +47,8 @@ Código do serviço de conhecimento, arquivo por arquivo:
 |---|---|
 | `chunking.py` | Quebra o markdown em trechos por seção |
 | `embeddings.py` | Chama o Ollama (`/api/embed`) e trata as falhas |
-| `corpus.py` | Lê `corpus/<fonte>/**/*.md` |
+| `corpus.py` | Lê `corpus/<fonte>/**/*.md` e o OpenAPI (`*.json`); marca o idioma pelo nome do arquivo |
+| `openapi.py` | Transforma o documento OpenAPI em markdown: uma seção por endpoint e por schema |
 | `ingest.py` | Indexação incremental |
 | `search.py` | Busca híbrida com RRF |
 | `api.py`, `cli.py` | HTTP (FastAPI) e linha de comando |
@@ -134,8 +135,12 @@ execuções gastariam chamadas de embedding à toa.
 
 - **Vetorial:** distância de cosseno com índice HNSW. Acha paráfrases: "devolver o dinheiro" encontra
   "refund".
-- **Texto:** `tsvector` em inglês com índice GIN, ranqueado por `ts_rank_cd`. Acha identificadores exatos
-  como `idempotency-conflict` e `PARTIALLY_REFUNDED`, que o vetor "borra".
+- **Texto:** `tsvector` com índice GIN, ranqueado por `ts_rank_cd`. Acha identificadores exatos
+  como `idempotency-conflict` e `PARTIALLY_REFUNDED`, que o vetor "borra". Cada trecho guarda seu
+  idioma: os guias `*.pt-BR.md` usam a configuração `portuguese`, o resto `english` (ADR 0012). A
+  pergunta é analisada nas duas, e cada trecho casa com a análise no seu idioma. Sem isso,
+  "operações gravadas" não encontra "grava uma operação": o stemmer inglês deixa "operaçõ" e
+  "gravada", o português reduz tudo a "oper" e "grav".
 
 A query de texto é o **OU** das palavras. Começamos com `websearch_to_tsquery`, que exige todas as
 palavras (E). No teste com o stack real, uma pergunta como "what happens when I reuse an idempotency key
@@ -314,8 +319,8 @@ Sem número, "o agente ficou melhor" é opinião. A suíte mede duas coisas cont
 
 ### Busca
 
-38 perguntas que um operador faria, cada uma com os documentos que a respondem (6 em português,
-contra um corpus em inglês). Cada pergunta passa pelos três modos de busca com o mesmo vetor:
+54 perguntas que um operador faria, cada uma com os documentos que a respondem, em qualquer idioma
+(11 em português; 7 sobre a referência da API, 5 sobre o SDK). Cada pergunta passa pelos três modos de busca com o mesmo vetor:
 só vetor, só texto e híbrido. As métricas olham os 4 primeiros trechos, que é o que a ferramenta
 `search_docs` entrega ao modelo:
 
@@ -323,9 +328,19 @@ só vetor, só texto e híbrido. As métricas olham os 4 primeiros trechos, que 
 - **recall@4:** que fração dos documentos certos aparece entre os 4?
 - **MRR:** média de 1/posição do primeiro acerto (1,0 = sempre em primeiro).
 
-O resultado confirma a ADR 0004: o híbrido tem o melhor hit@1 (89%) e o melhor MRR (0,94). A maior
-diferença está nas perguntas em português (MRR 0,88 contra 0,75 do vetor e 0,71 do texto). O hit@4
+O resultado confirma a ADR 0004: o híbrido tem o melhor hit@1 (85%) e o melhor MRR (0,92). A maior
+diferença está nas perguntas em português (MRR 1,00 contra 0,82 do vetor e 0,75 do texto). O hit@4
 já está em 100%, então o conjunto é fácil nesse corte e quem informa é o hit@1.
+
+**Corpus maior (A7, ADR 0012).** Entraram o OpenAPI do Vintém, o README e o guia do SDK e os três guias
+em português. Duas lições:
+
+- **A configuração em português vale a pena.** Forçando todos os trechos para `english`, as 11
+  perguntas em português caem de MRR 1,00 para 0,89, e o recall@4 do lado de texto de 52% para 33%.
+- **Mais documentos competem pelos 4 lugares.** Nas 38 perguntas antigas, o hit@1 caiu de 89% para
+  84%: em três delas, um ADR do Balaio sobre o mesmo tema passou para a frente. E uma seção longa de
+  guia pode ocupar os 4 lugares sozinha (recall@4 de 40% nas perguntas em português, com hit@1 de
+  100%). Limitar trechos por documento devolveria parte disso; ficou para depois.
 
 ### Respostas do agente
 
