@@ -117,3 +117,42 @@ def test_hybrid_is_the_default(indexed: psycopg.Connection) -> None:
 def test_unknown_mode_is_refused(indexed: psycopg.Connection) -> None:
     with pytest.raises(ValueError, match="mode"):
         _modes(indexed, "webhooks", "semantic")
+
+
+PT_DOCS = [
+    SourceDocument(
+        "vintem",
+        "how-it-works.pt-BR.md",
+        "Como funciona",
+        "# Como funciona\n\nCada estorno parcial grava uma operação e reduz o saldo estornável.\n",
+        language="portuguese",
+    ),
+    SourceDocument(
+        "vintem",
+        "adr/0007-webhooks.md",
+        "Webhooks",
+        "# Webhooks\n\nDeliveries are retried with exponential backoff and signed with HMAC.\n",
+    ),
+]
+
+
+def test_portuguese_chunk_matches_inflected_query(conn: psycopg.Connection) -> None:
+    # "operações gravadas" meets "grava uma operação" only through the Portuguese stemmer
+    # (oper, grav); the English one leaves "operaçõ" and "gravada".
+    ingest(conn, HashingEmbedder(), PT_DOCS)
+    hits = _modes(conn, "operações gravadas", "text")
+    assert [h.path for h in hits] == ["how-it-works.pt-BR.md"]
+
+
+def test_portuguese_query_matches_english_chunk_too(conn: psycopg.Connection) -> None:
+    ingest(conn, HashingEmbedder(), PT_DOCS)
+    assert [h.path for h in _modes(conn, "o webhook usa HMAC?", "text")] == ["adr/0007-webhooks.md"]
+    assert [h.path for h in _modes(conn, "webhook deliveries retried", "text")] == ["adr/0007-webhooks.md"]
+
+
+def test_chunks_store_language(conn: psycopg.Connection) -> None:
+    ingest(conn, HashingEmbedder(), PT_DOCS)
+    rows = conn.execute(
+        "SELECT d.path, c.language FROM chunks c JOIN documents d ON d.id = c.document_id ORDER BY 1"
+    ).fetchall()
+    assert rows == [("adr/0007-webhooks.md", "english"), ("how-it-works.pt-BR.md", "portuguese")]

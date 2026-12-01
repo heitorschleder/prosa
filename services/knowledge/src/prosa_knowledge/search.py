@@ -15,9 +15,22 @@ RRF_K = 60
 _SQL = """
 -- OR of the query's lexemes: chat questions never have every word in one chunk, so an AND
 -- query (plainto/websearch) would leave the text side empty; ts_rank_cd still favours chunks
--- that match more terms, closer together.
+-- that match more terms, closer together. The question is parsed once per config, and each chunk
+-- is matched and ranked with the query in its own language: a Portuguese question still reaches
+-- English chunks through the English parse (identifiers, shared words), and Portuguese chunks
+-- through the Portuguese stemmer.
 WITH q AS (
-    SELECT nullif(replace(plainto_tsquery('english', %(q)s)::text, ' & ', ' | '), '')::tsquery AS tsq
+    SELECT nullif(replace(plainto_tsquery('english', %(q)s)::text, ' & ', ' | '), '')::tsquery AS en,
+           nullif(replace(plainto_tsquery('portuguese', %(q)s)::text, ' & ', ' | '), '')::tsquery AS pt
+),
+txt_matches AS (
+    SELECT c.id, ts_rank_cd(c.tsv, CASE WHEN c.language = 'portuguese' THEN q.pt ELSE q.en END) AS rank
+    FROM chunks c JOIN documents d ON d.id = c.document_id, q
+    WHERE %(use_txt)s
+      AND ((c.language = 'portuguese' AND c.tsv @@ q.pt) OR (c.language = 'english' AND c.tsv @@ q.en))
+      AND (%(source)s::text IS NULL OR d.source = %(source)s)
+    ORDER BY rank DESC, c.id
+    LIMIT %(n)s
 ),
 vec_candidates AS (
     SELECT c.id, c.embedding <=> %(v)s::vector AS distance
@@ -30,11 +43,7 @@ vec AS (
     SELECT id, row_number() OVER (ORDER BY distance, id) AS rank FROM vec_candidates
 ),
 txt AS (
-    SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q.tsq) DESC, c.id) AS rank
-    FROM chunks c JOIN documents d ON d.id = c.document_id, q
-    WHERE %(use_txt)s AND c.tsv @@ q.tsq AND (%(source)s::text IS NULL OR d.source = %(source)s)
-    ORDER BY ts_rank_cd(c.tsv, q.tsq) DESC, c.id
-    LIMIT %(n)s
+    SELECT id, row_number() OVER (ORDER BY rank DESC, id) AS rank FROM txt_matches
 ),
 fused AS (
     SELECT coalesce(vec.id, txt.id) AS id, vec.rank AS vector_rank, txt.rank AS text_rank,

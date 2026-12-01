@@ -81,10 +81,10 @@ def _ingest_locked(
             conn.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
             with conn.cursor() as cur:
                 cur.executemany(
-                    "INSERT INTO chunks (document_id, ordinal, heading, content, embedding)"
-                    " VALUES (%s, %s, %s, %s, %s::vector)",
+                    "INSERT INTO chunks (document_id, ordinal, heading, content, language, embedding)"
+                    " VALUES (%s, %s, %s, %s, %s, %s::vector)",
                     [
-                        (document_id, c.ordinal, c.heading, c.text, v)
+                        (document_id, c.ordinal, c.heading, c.text, doc.language, v)
                         for c, v in zip(chunks, vectors, strict=True)
                     ],
                 )
