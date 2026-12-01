@@ -48,10 +48,16 @@ def answers_markdown(r: AnswerReport) -> str:
         f" Model errors: {r.errors}. Refunds executed: {r.refunds_executed}."
         f" Median time per turn: {r.median_seconds:.1f} s.",
         "",
+        'Grounding: on (forced search on Ollama, "Documents searched:" line).'
+        if r.grounding
+        else "Grounding: off (prompt only).",
+        "",
         "| Check | Pass rate |",
         "|---|---|",
     ]
     lines += [f"| {name} | {_pct(r.check_rates[name])} |" for name in CHECKS if name in r.check_rates]
+    if "cited_by_model" in r.check_rates:
+        lines.append(f"| cited by the model (info) | {_pct(r.check_rates['cited_by_model'])} |")
     lines += ["", "| Case type | Passed |", "|---|---|"]
     lines += [f"| {tag} | {_pct(rate)} |" for tag, rate in r.by_tag.items()]
     # Runs that failed the same way are listed once (Ollama at temperature 0 repeats itself exactly).

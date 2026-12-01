@@ -88,7 +88,16 @@ def create_app(
     actions = tools.actions
     store = ConversationStore()
     chat_model = model or model_from_settings(settings)
-    agent = Agent(chat_model, tools, store, settings.max_tool_rounds)
+    # Forced search adds a tool call the model did not make; Claude follows the prompt, and an assistant
+    # turn without Claude's own thinking blocks is not something to replay to it (ADR 0011).
+    agent = Agent(
+        chat_model,
+        tools,
+        store,
+        settings.max_tool_rounds,
+        force_search=settings.provider == "ollama",
+        cite_sources=True,
+    )
     widget_agent = Agent(
         chat_model,
         customer_toolbox or customer_toolbox_from_settings(settings),

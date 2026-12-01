@@ -62,3 +62,11 @@ twice for the same model and code, and explain each failure well enough to act o
   product README; hit@1 and MRR carry the signal.
 - The widget channel from the chat widget work (customer tools, handoff) is not covered yet; its
   cases can join once that work is merged.
+
+## Update, 2026-12-01
+
+A seventh check, `sources`, fails a reply that cites a path not in `corpus/`. Asked to cite, the 7B
+model invented documents, so "citation present" alone would have rewarded them. `cited_by_model` is
+reported for information and does not affect "passed": it is the citation check without the agent's
+"Documents searched:" line. Each report states whether the agent's grounding rules were on
+(`--no-grounding` turns them off). See ADR 0011.

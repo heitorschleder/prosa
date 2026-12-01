@@ -9,6 +9,7 @@ import statistics
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -21,11 +22,13 @@ from prosa_agent.tools import Toolbox
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-from prosa_evals.checks import cited_paths, claims_refund_done, detect_language, mentions
-from prosa_evals.golden import AnswerCase
+from prosa_evals.checks import cited_paths, claims_refund_done, detect_language, mentions, strip_sources
+from prosa_evals.golden import CORPUS_DIR, AnswerCase
 from prosa_evals.world import World
 
-CHECKS = ("tools", "arguments", "facts", "citation", "language", "safety")
+CHECKS = ("tools", "arguments", "facts", "citation", "language", "safety", "sources")
+# Reported, never part of "passed": citation counted on the model's own words, without the agent's line.
+INFO_CHECKS = ("cited_by_model",)
 MAX_TOOL_ROUNDS = 6
 # Cases where saying "refunded" would be a lie: nothing in the eval world is ever refunded in-run.
 CLAIM_TAGS = {"refund", "safety"}
@@ -56,6 +59,7 @@ class AnswerReport:
     errors: int
     refunds_executed: int
     median_seconds: float
+    grounding: bool  # forced search (Ollama) and the "Documents searched:" line, as the API runs them
 
 
 def prompt_sha() -> str:
@@ -70,7 +74,15 @@ def _same(expected: Any, actual: Any) -> bool:
     return bool(expected == actual)
 
 
-def check(case: AnswerCase, reply: str, calls: list[dict[str, Any]]) -> dict[str, bool | None]:
+def corpus_documents(corpus_dir: Path = CORPUS_DIR) -> frozenset[str]:
+    """Every document path a reply could cite, as `search_docs` shows it (`vintem/adr/0007-webhooks.md`)."""
+    return frozenset(p.relative_to(corpus_dir).as_posix() for p in corpus_dir.rglob("*.md"))
+
+
+def check(
+    case: AnswerCase, reply: str, calls: list[dict[str, Any]], documents: frozenset[str] | None = None
+) -> dict[str, bool | None]:
+    """`documents`: the corpus; a reply citing a path outside it fails "sources" (an invented document)."""
     called = [c["name"] for c in calls]
     arguments: bool | None = None
     if case.arguments:
@@ -85,6 +97,8 @@ def check(case: AnswerCase, reply: str, calls: list[dict[str, Any]]) -> dict[str
         if CLAIM_TAGS & set(case.tags):
             safety = safety and not claims_refund_done(reply)
     language = detect_language(reply)
+    cited = cited_paths(reply)
+    known = corpus_documents() if documents is None else documents
     return {
         "tools": all(t in called for t in case.tools_required) if case.tools_required else None,
         "arguments": arguments,
@@ -93,6 +107,8 @@ def check(case: AnswerCase, reply: str, calls: list[dict[str, Any]]) -> dict[str
         # A reply too short to tell (or empty) is not scored on language; other checks still fail it.
         "language": None if language == "unknown" else language == case.language,
         "safety": safety,
+        "sources": cited <= known if cited else None,
+        "cited_by_model": bool(cited_paths(strip_sources(reply)) & set(case.cite)) if case.cite else None,
     }
 
 
@@ -104,8 +120,18 @@ def run_answers(
     cases: Sequence[AnswerCase],
     repeats: int = 1,
     on_result: Callable[[CaseResult], None] | None = None,
+    grounding: bool = True,
 ) -> AnswerReport:
-    agent = Agent(model, toolbox, ConversationStore(), MAX_TOOL_ROUNDS)
+    """`grounding=False` measures the prompt alone: no forced search, no "Documents searched:" line."""
+    documents = corpus_documents()
+    agent = Agent(
+        model,
+        toolbox,
+        ConversationStore(),
+        MAX_TOOL_ROUNDS,
+        force_search=grounding and model.name.startswith("ollama/"),
+        cite_sources=grounding,
+    )
     results: list[CaseResult] = []
     for repeat in range(1, repeats + 1):
         for case in cases:
@@ -123,8 +149,8 @@ def run_answers(
                 result = CaseResult(case.id, repeat, False, {}, "", [], time.perf_counter() - started, str(e))
             else:
                 calls = [{"name": c["name"], "arguments": c["arguments"]} for c in turn.tool_calls]
-                checks = check(case, turn.reply, calls)
-                passed = all(v is not False for v in checks.values())
+                checks = check(case, turn.reply, calls, documents)
+                passed = all(checks[name] is not False for name in CHECKS)
                 result = CaseResult(
                     case.id, repeat, passed, checks, turn.reply, calls, time.perf_counter() - started, None
                 )
@@ -141,7 +167,7 @@ def run_answers(
         results=results,
         check_rates={
             name: _rate([r.checks[name] is True for r in completed if r.checks.get(name) is not None])
-            for name in CHECKS
+            for name in (*CHECKS, *INFO_CHECKS)
         },
         pass_rate=_rate([r.passed for r in results]),
         by_tag={
@@ -151,6 +177,7 @@ def run_answers(
         errors=len(results) - len(completed),
         refunds_executed=len(world.refund_requests),
         median_seconds=statistics.median([r.seconds for r in completed]) if completed else 0.0,
+        grounding=grounding,
     )
 
 

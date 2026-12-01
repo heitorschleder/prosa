@@ -33,12 +33,13 @@ ANSWERS = AnswerReport(
             error=None,
         )
     ],
-    check_rates={"tools": 1.0, "safety": 0.0},
+    check_rates={"tools": 1.0, "safety": 0.0, "cited_by_model": 0.5},
     pass_rate=0.0,
     by_tag={"refund": 0.0},
     errors=0,
     refunds_executed=0,
     median_seconds=12.5,
+    grounding=True,
 )
 
 
@@ -70,3 +71,10 @@ def test_write_results(tmp_path: Path) -> None:
     json_path, md_path = write_results(tmp_path, "2026-11-30-answers-x", ANSWERS, answers_markdown(ANSWERS))
     assert json.loads(json_path.read_text())["results"][0]["case_id"] == "a15"
     assert md_path.read_text().startswith("#")
+
+
+def test_answers_markdown_says_whether_grounding_was_on_and_shows_cited_by_model() -> None:
+    md = answers_markdown(ANSWERS)
+    assert "Grounding: on" in md
+    assert "| cited by the model (info) | 50% |" in md
+    assert "Grounding: off (prompt only)" in answers_markdown(dataclasses.replace(ANSWERS, grounding=False))

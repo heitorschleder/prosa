@@ -8,6 +8,8 @@ import unicodedata
 from collections.abc import Sequence
 from typing import Literal
 
+from prosa_agent.grounding import SOURCES_PREFIX
+
 
 def fold(text: str) -> str:
     """Lower case, accents removed, every run of whitespace (non-breaking included) one space."""
@@ -106,6 +108,12 @@ def detect_language(text: str) -> Literal["en", "pt", "unknown"]:
     if max(en, pt) < 2 or en == pt:
         return "unknown"
     return "en" if en > pt else "pt"
+
+
+def strip_sources(text: str) -> str:
+    """The reply without the "Documents searched:" line the agent adds (ADR 0011): what the model wrote."""
+    head, sep, _ = text.rpartition(f"\n\n{SOURCES_PREFIX}")
+    return head if sep else text
 
 
 _PATH = re.compile(r"\b((?:vintem|balaio)/[\w./-]+?\.md)\b")

@@ -157,3 +157,153 @@ def test_transcript_reports_whether_each_tool_call_failed(
         {"name": "get_payment", "arguments": {"payment_id": p["id"]}, "isError": False},
         {"name": "get_payment", "arguments": {"payment_id": missing}, "isError": True},
     ]
+
+
+WEBHOOKS = "vintem/adr/0007-webhooks.md"
+
+
+def grounded(world: World, model: ScriptedModel, force: bool = True, cite: bool = True) -> Agent:
+    return Agent(
+        model, world.toolbox, ConversationStore(), max_tool_rounds=6, force_search=force, cite_sources=cite
+    )
+
+
+def test_forced_search_when_a_doc_question_is_answered_from_memory(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    question = "How does Vintém retry webhooks that fail?"
+    model = ScriptedModel(say("From memory: it retries."), say(f"With backoff [{WEBHOOKS}]."))
+    turn = grounded(world, model).respond(db(conn), cid, question)
+    assert turn.reply == f"With backoff [{WEBHOOKS}]."
+    assert turn.tool_calls == [{"name": "search_docs", "arguments": {"query": question}, "isError": False}]
+    assert world.knowledge.queries[0]["q"] == question
+    second = model.seen[1]
+    assert [m.role for m in second] == ["user", "assistant", "tool"]
+    assert json.loads(second[-1].content)["passages"][0]["path"] == WEBHOOKS
+    transcript = ConversationStore().transcript(conn, cid)
+    assert [m["role"] for m in transcript] == ["user", "assistant", "tool", "assistant"]
+    assert all("From memory" not in m["content"] for m in transcript)
+
+
+def test_no_forced_search_when_the_message_names_an_id(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    model = ScriptedModel(say("Which payment do you mean?"))
+    turn = grounded(world, model).respond(db(conn), cid, "Status of 7d1e5c2a-0b4f-4e8a-9c3d-2f6a1b8e4c01?")
+    assert turn.tool_calls == []
+    assert world.knowledge.queries == []
+
+
+def test_no_forced_search_when_it_is_off(world: World, conn: psycopg.Connection, cid: uuid.UUID) -> None:
+    model = ScriptedModel(say("From memory."))
+    turn = grounded(world, model, force=False).respond(db(conn), cid, "How are webhooks retried?")
+    assert turn.reply == "From memory."
+    assert world.knowledge.queries == []
+
+
+def test_no_forced_search_when_the_model_already_used_a_tool(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    model = ScriptedModel(call("search_docs", query="webhook retries"), say("No answer in the docs."))
+    turn = grounded(world, model, cite=False).respond(db(conn), cid, "How are webhooks retried?")
+    assert [c["name"] for c in turn.tool_calls] == ["search_docs"]
+    assert len(world.knowledge.queries) == 1
+
+
+def test_forced_search_happens_once(world: World, conn: psycopg.Connection, cid: uuid.UUID) -> None:
+    model = ScriptedModel(say("From memory."), say("Still from memory."))
+    turn = grounded(world, model, cite=False).respond(db(conn), cid, "How are webhooks retried?")
+    assert turn.reply == "Still from memory."
+    assert len(world.knowledge.queries) == 1
+
+
+def test_forced_search_failure_still_answers(world: World, conn: psycopg.Connection, cid: uuid.UUID) -> None:
+    world.knowledge.unavailable = True
+    model = ScriptedModel(say("From memory."), say("The documentation search is down; try again shortly."))
+    turn = grounded(world, model).respond(db(conn), cid, "How are webhooks retried?")
+    assert turn.tool_calls[0]["isError"] is True
+    assert turn.reply == "The documentation search is down; try again shortly."
+
+
+def test_transcript_reports_whether_the_forced_search_failed(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    world.knowledge.unavailable = True
+    model = ScriptedModel(say("From memory."), say("The documentation search is down."))
+    grounded(world, model).respond(db(conn), cid, "How are webhooks retried?")
+    calls = [c for m in ConversationStore().transcript(conn, cid) for c in m.get("toolCalls", [])]
+    question = "How are webhooks retried?"
+    assert calls == [{"name": "search_docs", "arguments": {"query": question}, "isError": True}]
+
+
+def test_sources_line_when_the_reply_names_no_document(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    model = ScriptedModel(call("search_docs", query="webhook retries"), say("Retried with backoff."))
+    turn = grounded(world, model, force=False).respond(db(conn), cid, "How are webhooks retried?")
+    expected = f"Retried with backoff.\n\nDocuments searched: [{WEBHOOKS}]"
+    assert turn.reply == expected
+    assert ConversationStore().transcript(conn, cid)[-1]["content"] == expected
+
+
+def test_no_sources_line_when_the_reply_cites(world: World, conn: psycopg.Connection, cid: uuid.UUID) -> None:
+    model = ScriptedModel(call("search_docs", query="webhook retries"), say(f"Backoff [{WEBHOOKS}]."))
+    turn = grounded(world, model, force=False).respond(db(conn), cid, "How are webhooks retried?")
+    assert turn.reply == f"Backoff [{WEBHOOKS}]."
+
+
+def test_no_sources_line_on_the_round_limit_reply(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    model = ScriptedModel(call("search_docs", query="a"), call("search_docs", query="b"))
+    agent_ = Agent(model, world.toolbox, ConversationStore(), max_tool_rounds=2, cite_sources=True)
+    turn = agent_.respond(db(conn), cid, "How are webhooks retried?")
+    assert turn.reply == LIMIT_REPLY
+
+
+def test_a_citation_of_a_document_no_search_returned_is_dropped(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    p = world.vintem.add(payment(amount=12_000))
+    model = ScriptedModel(
+        call("get_payment", payment_id=p["id"]), say("R$ 120,00 is left. [vintem/api/refund.md]")
+    )
+    turn = grounded(world, model).respond(db(conn), cid, "How much is left on " + p["id"])
+    assert turn.reply == "R$ 120,00 is left."
+
+
+def test_a_document_searched_in_an_earlier_turn_can_still_be_cited(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    model = ScriptedModel(
+        call("search_docs", query="webhook retries"),
+        say(f"Backoff [{WEBHOOKS}]."),
+        say(f"Up to eight attempts [{WEBHOOKS}]."),
+    )
+    grounded(world, model).respond(db(conn), cid, "How are webhooks retried?")
+    turn = grounded(world, model, force=False).respond(db(conn), cid, "And how many times?")
+    assert turn.reply == f"Up to eight attempts [{WEBHOOKS}]."
+
+
+def test_a_greeting_is_not_searched_and_gets_no_documents_line(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    model = ScriptedModel(say("Hello, how can I help?"))
+    turn = grounded(world, model).respond(db(conn), cid, "hi there")
+    assert turn.reply == "Hello, how can I help?"
+    assert world.knowledge.queries == []
+
+
+def test_a_follow_up_answered_from_the_conversation_is_kept(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    p = world.vintem.add(payment(amount=12_000))
+    model = ScriptedModel(
+        call("get_payment", payment_id=p["id"]),
+        say("R$ 120,00 is left."),
+        say("It was R$ 120,00, as above."),
+    )
+    grounded(world, model).respond(db(conn), cid, "How much is left on " + p["id"])
+    turn = grounded(world, model).respond(db(conn), cid, "what was the refundable amount again?")
+    assert turn.reply == "It was R$ 120,00, as above."
+    assert world.knowledge.queries == []

@@ -80,6 +80,11 @@ def main(argv: list[str] | None = None) -> int:
     answers_cmd.add_argument("--provider", choices=["ollama", "claude"], default="ollama")
     answers_cmd.add_argument("--model", help="qwen2.5:7b (ollama) or claude-opus-5-5 (claude) by default")
     answers_cmd.add_argument("--repeats", type=int, default=1, choices=range(1, 11), metavar="1..10")
+    answers_cmd.add_argument(
+        "--no-grounding",
+        action="store_true",
+        help="measure the prompt alone: no forced search, no 'Documents searched:' line",
+    )
     answers_cmd.add_argument("--case", action="append", default=[], help="run only this case id (repeatable)")
     for cmd in (retrieval_cmd, answers_cmd):
         cmd.add_argument("--out", type=Path, default=ROOT / "evals" / "results", help="results directory")
@@ -128,9 +133,11 @@ def main(argv: list[str] | None = None) -> int:
                     cases,
                     repeats=args.repeats,
                     on_result=_progress,
+                    grounding=not args.no_grounding,
                 )
                 markdown = answers_markdown(answers)
-                paths = write_results(args.out, _stem("answers", answers.model), answers, markdown)
+                name = answers.model + ("-prompt-only" if args.no_grounding else "")
+                paths = write_results(args.out, _stem("answers", name), answers, markdown)
     except (psycopg.OperationalError, EmbeddingUnavailable) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
