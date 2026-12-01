@@ -112,4 +112,55 @@ describe("widget view", () => {
     view.update(state);
     expect(area.scrollTop).toBe(0);
   });
+
+  it("shows the assistant in the header until a person joins, then that person", () => {
+    view.update(base);
+    const header = root.querySelector("header");
+    if (!header) throw new Error("no header");
+    expect(getByText(header, "Assistant")).toBeVisible();
+    expect(header.querySelector(".pw-avatar--assistant")).not.toBeNull();
+    view.update({ ...base, status: "assigned", assignedTo: "Ana Souza" });
+    expect(getByText(header, "Ana Souza, support")).toBeVisible();
+    expect(getByRole(header, "img", { name: "Ana Souza" })).toHaveTextContent("AS");
+    view.update({ ...base, status: "waiting" });
+    expect(getByText(header, "Waiting for a person")).toBeVisible();
+  });
+
+  it("keeps the header avatar node across polls with the same status", () => {
+    view.update({ ...base, status: "assigned", assignedTo: "Ana" });
+    const before = root.querySelector(".pw-header .tr-avatar");
+    view.update({ ...base, status: "assigned", assignedTo: "Ana" });
+    expect(root.querySelector(".pw-header .tr-avatar")).toBe(before);
+  });
+
+  it("puts an avatar beside the assistant's and the operator's messages", () => {
+    view.update({ ...base, status: "assigned", assignedTo: "Ana", messages: [msg(1, "assistant", "hello"), msg(2, "operator", "Ana here", "Ana")] });
+    const items = getByRole(root, "log").querySelectorAll("li");
+    expect(items[0]?.querySelector(".pw-avatar--assistant")).not.toBeNull();
+    const initials = items[1]?.querySelector(".tr-avatar");
+    expect(initials).toHaveTextContent("A");
+    expect(initials).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("shows a typing indicator while the assistant answers, not while a person has it", () => {
+    view.update({ ...base, status: "bot", pending: true });
+    const typing = root.querySelector<HTMLElement>(".pw-typing");
+    expect(typing).toBeVisible();
+    expect(typing).toHaveTextContent("The assistant is answering…");
+    view.update({ ...base, status: "waiting", pending: true });
+    expect(root.querySelector<HTMLElement>(".pw-typing")).not.toBeVisible();
+  });
+
+  it("gives every button an icon and keeps its name", () => {
+    view.update(base);
+    for (const name of ["Close", "Talk to a person", "Send"]) {
+      expect(getByRole(root, "button", { name }).querySelector("svg[aria-hidden='true']")).not.toBeNull();
+    }
+  });
+
+  it("explains the empty conversation under a heading with an icon", () => {
+    view.update(base);
+    expect(getByText(root, "Ask the assistant")).toBeVisible();
+    expect(root.querySelector(".pw-empty svg")).not.toBeNull();
+  });
 });
