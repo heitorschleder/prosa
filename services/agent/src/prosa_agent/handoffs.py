@@ -21,6 +21,9 @@ PREVIEW_CHARS = 160
 
 _COLUMNS = "id, status, handoff_reason, handoff_at, assigned_to, assigned_at, closed_at, created_at"
 
+# The widget's "talk to a person" button sends no reason; the event then says only that the customer asked.
+DEFAULT_HANDOFF_REASON = "Customer asked for a person"
+
 
 class HandoffNotFound(Exception):
     pass
@@ -99,7 +102,10 @@ def request(
     if current.status != "bot":
         return current
     if source == "customer":
-        append_event(conn, conversation_id, f"The customer asked for a person: {reason}")
+        event = "The customer asked for a person"
+        append_event(
+            conn, conversation_id, event if reason == DEFAULT_HANDOFF_REASON else f"{event}: {reason}"
+        )
     else:
         append_event(conn, conversation_id, f"The assistant handed the conversation to a person: {reason}")
     return _update(

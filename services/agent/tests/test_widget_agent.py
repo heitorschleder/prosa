@@ -90,16 +90,14 @@ def test_handoff_during_turn_drops_bot_reply(
 ) -> None:
     def customer_presses_button(_: list[ChatMessage]) -> ChatMessage:
         with connect(pg_url) as other, other.transaction():
-            handoffs.request(other, cid, "Customer asked for a person", source="customer")
+            handoffs.request(other, cid, handoffs.DEFAULT_HANDOFF_REASON, source="customer")
         return say("Here is a late answer.")
 
     model = ScriptedModel(customer_presses_button)
     with pytest.raises(ConversationChanged):
         widget_agent(customer_world, model).respond(db(conn), cid, "hello")
     view = ConversationStore().customer_view(conn, cid)
-    assert [(m["author"], m["text"]) for m in view] == [
-        ("system", "The customer asked for a person: Customer asked for a person")
-    ]
+    assert [(m["author"], m["text"]) for m in view] == [("system", "The customer asked for a person")]
 
 
 def test_waiting_conversation_does_not_call_model(

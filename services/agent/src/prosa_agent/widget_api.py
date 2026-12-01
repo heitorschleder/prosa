@@ -26,8 +26,6 @@ from prosa_agent.handoffs import HandoffConflict
 from prosa_agent.llm import ModelRejected, ModelUnavailable
 from prosa_agent.problems import problem
 
-DEFAULT_HANDOFF_REASON = "Customer asked for a person"
-
 
 class NewMessage(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
@@ -158,7 +156,10 @@ def widget_router(pool: ConnectionPool, agent: Agent, store: ConversationStore) 
             try:
                 with conn.transaction():
                     handoffs.request(
-                        conn, conversation_id, body.reason or DEFAULT_HANDOFF_REASON, source="customer"
+                        conn,
+                        conversation_id,
+                        body.reason or handoffs.DEFAULT_HANDOFF_REASON,
+                        source="customer",
                     )
             except HandoffConflict:
                 return closed()
