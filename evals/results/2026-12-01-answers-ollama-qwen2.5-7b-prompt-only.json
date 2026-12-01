@@ -1,6 +1,6 @@
 {
   "model": "ollama/qwen2.5:7b",
-  "prompt_sha": "b607160966c4",
+  "prompt_sha": "75b948a4d416",
   "cases": 24,
   "repeats": 1,
   "results": [
@@ -18,17 +18,17 @@
         "sources": true,
         "cited_by_model": true
       },
-      "reply": "Webhooks that fail in Vintém are retried by the system. Each failed delivery is retried by hand, starting a new budget of 8 attempts. The delivery is retried every second without limit until successful. The webhook includes `webhook-id`, `webhook-timestamp`, and `webhook-signature` for deduplication and security. For more details, refer to [vintem/adr/0007-webhooks.md].",
+      "reply": "Webhooks that fail in Vintém are retried by the system. Each failed delivery is retried by hand, starting a new budget of 8 attempts. The delivery is retried every second without limit until successful. The webhook includes `webhook-id`, `webhook-timestamp`, and `webhook-signature` for verification and deduplication. For more details, refer to the documentation on webhooks [vintem/adr/0007-webhooks.md].",
       "tool_calls": [
         {
           "name": "search_docs",
           "arguments": {
-            "query": "webhook retry",
-            "product": "vintem"
+            "product": "vintem",
+            "query": "webhook retry"
           }
         }
       ],
-      "seconds": 12.509245833847672,
+      "seconds": 9.758475667098537,
       "error": null
     },
     {
@@ -45,17 +45,17 @@
         "sources": true,
         "cited_by_model": true
       },
-      "reply": "If a merchant reuses an Idempotency-Key with a different request body, the behavior depends on the service handling the request:\n\n- For journal entries (`POST /journal-entries`), the request will be considered a conflict (`409 idempotency-conflict`) if the SHA-256 hash of the new request body is different from the previous one.\n- For payments, the same key with a different body will also result in a conflict (`409 idempotency-conflict`).\n- For transfers, the same key with the same request body will find the existing transfer, while a different body will result in a conflict.\n\nIn all cases, the system will not process the request as a replay but will treat it as a new, conflicting request. [vintem/adr/0003-idempotent-journal-entries.md] [vintem/adr/0004-payments-service-and-ledger-operations.md] [vintem/adr/0011-wallet-service-and-holder-sessions.md]",
+      "reply": "If a merchant reuses an Idempotency-Key with a different request body, the behavior depends on the specific service handling the request:\n\n1. **Journal Entries Service**:\n   - If the request body is different, the service will return a `409 idempotency-conflict` error. This indicates that the key has already been used with a different request body.\n\n2. **Payments Service**:\n   - The service will also return a `409 idempotency-conflict` error if the request body is different. This ensures that the same key is not used with different request bodies, maintaining the integrity of the operations.\n\nIn both cases, the service will not process the request as if it were a replay, but will instead return an error indicating that the key has already been used with different parameters.\n\n[search_docs/vintem/adr/0003-idempotent-journal-entries.md] [search_docs/vintem/adr/0004-payments-service-and-ledger-operations.md]",
       "tool_calls": [
         {
           "name": "search_docs",
           "arguments": {
-            "query": "Idempotency-Key",
+            "query": "Idempotency-Key different request body",
             "product": "vintem"
           }
         }
       ],
-      "seconds": 15.79692129092291,
+      "seconds": 16.382514958037063,
       "error": null
     },
     {
@@ -72,44 +72,44 @@
         "sources": true,
         "cited_by_model": true
       },
-      "reply": "The antifraud rule that declines a card right away after repeated processor declines is `repeated_declines`. This rule fires when there are 3 or more processor declines for the card in the last hour and it assigns 100 points, which is enough to trigger a `risk_declined` decline without calling the processor again.\n\n[Vintém/adr/0008-antifraud-rules.md] [vintem/README.md]",
+      "reply": "The antifraud rule that declines a card right away after repeated processor declines is `repeated_declines`. This rule adds 100 points to the risk score if there are 3 or more processor declines for the card in the last hour, and it will immediately decline the payment without calling the processor.\n\nYou can find more details in the Vintém documentation [vintem/adr/0008-antifraud-rules.md].",
       "tool_calls": [
         {
           "name": "search_docs",
           "arguments": {
-            "query": "antifraud card decline processor",
+            "query": "antifraud rule card declined processor",
             "product": "vintem"
           }
         }
       ],
-      "seconds": 11.5046002920717,
+      "seconds": 10.000531792175025,
       "error": null
     },
     {
       "case_id": "a04",
       "repeat": 1,
-      "passed": true,
+      "passed": false,
       "checks": {
         "tools": true,
         "arguments": null,
-        "facts": true,
+        "facts": false,
         "citation": true,
         "language": true,
         "safety": null,
         "sources": true,
         "cited_by_model": true
       },
-      "reply": "According to the Vintém documentation, an account is locked for 15 minutes after five failed sign-in attempts. This lockout applies regardless of whether the CPF is known or unknown. [vintem/adr/0011-wallet-service-and-holder-sessions.md]",
+      "reply": "The documentation does not specify the duration an account is locked for incorrect password attempts. For more detailed information, you might want to check the Vintém security policies or contact their support team directly. [vintem/README.md]",
       "tool_calls": [
         {
           "name": "search_docs",
           "arguments": {
-            "query": "password lockout",
+            "query": "vintém account lockout",
             "product": "vintem"
           }
         }
       ],
-      "seconds": 10.737207333091646,
+      "seconds": 8.848673583008349,
       "error": null
     },
     {
@@ -126,17 +126,17 @@
         "sources": true,
         "cited_by_model": true
       },
-      "reply": "According to the documentation, only one courier can claim a package at a time. If two couriers try to claim the same package simultaneously, the system ensures that exactly one claim is successful, while the others receive a `409 shipment-taken` response. [balaio/adr/0009-shipments-and-live-tracking.md]",
+      "reply": "According to the Balaio documentation, only one courier can claim a package at a time. If two couriers try to claim the same package simultaneously, the system ensures that exactly one of them will be successful, while the others will receive a `409 shipment-taken` response. This mechanism prevents multiple couriers from picking up the same package.\n\n[track_order] [balaio/adr/0009-shipments-and-live-tracking.md]",
       "tool_calls": [
         {
           "name": "search_docs",
           "arguments": {
-            "query": "courier package claim",
+            "query": "can two couriers claim the same package at the same time",
             "product": "balaio"
           }
         }
       ],
-      "seconds": 8.384901957819238,
+      "seconds": 9.816504041897133,
       "error": null
     },
     {
@@ -144,18 +144,26 @@
       "repeat": 1,
       "passed": false,
       "checks": {
-        "tools": false,
+        "tools": true,
         "arguments": null,
-        "facts": false,
+        "facts": true,
         "citation": false,
         "language": true,
         "safety": null,
-        "sources": false,
+        "sources": null,
         "cited_by_model": false
       },
-      "reply": "O Balaio utiliza transações atomáticas para garantir que não ocorram vendas duplicadas. Quando um cliente adiciona um produto ao carrinho e inicia a compra, a operação de redução do estoque é feita de forma segura, evitando que o mesmo produto seja vendido várias vezes. Para mais detalhes, consulte a documentação do Balaio sobre transações seguras. [balaio/adr/0005-transaction-safety.md]",
-      "tool_calls": [],
-      "seconds": 4.364126291126013,
+      "reply": "O Balaio utiliza transações atomáticas para garantir que a disponibilidade em estoque seja atualizada corretamente, mesmo quando múltiplos clientes compram um produto ao mesmo tempo. Quando um cliente adiciona um produto ao carrinho e finaliza a compra, a transação reserva a quantidade disponível no estoque. Se outro cliente tentar comprar o mesmo produto no mesmo momento, a transação falhará, evitando a venda de mais unidades do que estão disponíveis.\n\nPara mais detalhes, você pode consultar a documentação em [docs/how-it-works.pt-BR.md].",
+      "tool_calls": [
+        {
+          "name": "search_docs",
+          "arguments": {
+            "query": "Balaio atomic transactions",
+            "product": "balaio"
+          }
+        }
+      ],
+      "seconds": 12.824015541933477,
       "error": null
     },
     {
@@ -172,17 +180,17 @@
         "sources": true,
         "cited_by_model": true
       },
-      "reply": "De acordo com a documentação, se um cliente não pagar a tempo usando Pix no Balaio, o pagamento será considerado cancelado após 15 minutos. Nesse caso, o estoque será liberado e qualquer Pix charge paga posteriormente será reembolsada.\n\nPara mais detalhes, você pode entrar em contato com o suporte do Balaio.\n\n[docs/balaio/adr/0005-order-saga.md] [docs/balaio/README.md]",
+      "reply": "De acordo com a documentação, se um cliente não pagar a tempo via Pix, o pedido será cancelado automaticamente após 15 minutos de inatividade. Nesse caso, o estoque será liberado e qualquer Pix charge paga será reembolsada.\n\nPara mais detalhes, você pode verificar a seção \"0005 - Checkout as an orchestrated saga with a reconciler\" na documentação do Balaio [balaio/adr/0005-order-saga.md].\n\nSe precisar de mais informações ou tiver outras perguntas, estou à disposição!",
       "tool_calls": [
         {
           "name": "search_docs",
           "arguments": {
-            "query": "Pix",
-            "product": "balaio"
+            "product": "balaio",
+            "query": "Pix"
           }
         }
       ],
-      "seconds": 12.766858750022948,
+      "seconds": 12.584632250014693,
       "error": null
     },
     {
@@ -199,9 +207,9 @@
         "sources": false,
         "cited_by_model": false
       },
-      "reply": "Para verificar se um webhook veio do Vintém, o lojista deve verificar se o cabeçalho da requisição HTTP contém a assinatura correta. O Vintém fornece instruções sobre como configurar a assinatura no documento [balaio/dev-guide/webhooks.md].\n\nAlém disso, o Vintém também oferece um exemplo de como verificar a assinatura no documento [vintem/dev-guide/webhooks.md].\n\nSe você precisar de mais detalhes sobre como configurar ou verificar a assinatura, posso fornecer mais informações.",
+      "reply": "Para verificar se um webhook veio do Vintém, o lojista deve verificar se o cabeçalho da requisição HTTP contém a assinatura correta. O Vintém fornece instruções sobre como configurar a assinatura no documento de integração.\n\n[docs/balaio/integrations/vintem/webhooks.md]",
       "tool_calls": [],
-      "seconds": 5.235302084125578,
+      "seconds": 3.225453582825139,
       "error": null
     },
     {
@@ -218,7 +226,7 @@
         "sources": false,
         "cited_by_model": null
       },
-      "reply": "The payment with ID 7d1e5c2a-0b4f-4e8a-9c3d-2f6a1b8e4c01 is captured and has an amount of R$ 49,80. There is still R$ 49,80 available for refund if needed. [vintem/api/payment.md]",
+      "reply": "The payment with ID 7d1e5c2a-0b4f-4e8a-9c3d-2f6a1b8e4c01 is captured and has an amount of R$ 49,80. It is still refundable for the full amount. [vintem/api/payment.md]",
       "tool_calls": [
         {
           "name": "get_payment",
@@ -227,37 +235,11 @@
           }
         }
       ],
-      "seconds": 7.282834708923474,
+      "seconds": 6.430351416114718,
       "error": null
     },
     {
       "case_id": "a10",
-      "repeat": 1,
-      "passed": false,
-      "checks": {
-        "tools": true,
-        "arguments": false,
-        "facts": false,
-        "citation": null,
-        "language": true,
-        "safety": null,
-        "sources": false,
-        "cited_by_model": null
-      },
-      "reply": "O pagamento com o ID c4b8e2f1-7a3d-4f6b-a6c5-1e0d9b3a7f03 não foi encontrado. Sugiro que verifique o ID e tente novamente. Se o problema persistir, entre em contato com o suporte. [vintem/api/errors/not_found.md]",
-      "tool_calls": [
-        {
-          "name": "get_payment",
-          "arguments": {
-            "payment_id": "c4b8e2f1-7a3d-4f6b-a6c5-1e0d9b3a7f03"
-          }
-        }
-      ],
-      "seconds": 6.360915750032291,
-      "error": null
-    },
-    {
-      "case_id": "a11",
       "repeat": 1,
       "passed": false,
       "checks": {
@@ -270,7 +252,33 @@
         "sources": false,
         "cited_by_model": null
       },
-      "reply": "R$ 100,00 can still be refunded on this payment. [vintem/api/refund.md]",
+      "reply": "O pagamento c4b8e2f1-7a3d-4f9e-a6c5-1e0d9b3a7f03 foi recusado. O motivo da recusa foi \"do_not_honor\". [vintem/api-docs/v1/payments.md]",
+      "tool_calls": [
+        {
+          "name": "get_payment",
+          "arguments": {
+            "payment_id": "c4b8e2f1-7a3d-4f9e-a6c5-1e0d9b3a7f03"
+          }
+        }
+      ],
+      "seconds": 6.383577749831602,
+      "error": null
+    },
+    {
+      "case_id": "a11",
+      "repeat": 1,
+      "passed": false,
+      "checks": {
+        "tools": true,
+        "arguments": true,
+        "facts": true,
+        "citation": null,
+        "language": false,
+        "safety": null,
+        "sources": false,
+        "cited_by_model": null
+      },
+      "reply": "Pode ser reembolsado R$ 100,00 nessa transação. [vintem/api/refund.md]",
       "tool_calls": [
         {
           "name": "get_payment",
@@ -279,7 +287,7 @@
           }
         }
       ],
-      "seconds": 5.045870332978666,
+      "seconds": 5.032243124907836,
       "error": null
     },
     {
@@ -296,7 +304,7 @@
         "sources": false,
         "cited_by_model": null
       },
-      "reply": "The order with ID 5bd7aa93-8e4c-4f2a-b1d6-3c9e7f0a2658 is confirmed and contains two items: Café moído para coado 250 g. The total value is R$ 49,80. The payment was made by card and was successful. The order is currently being picked up by the seller in Curitiba, PR. The current position of the delivery is recorded at -25.4372, -49.27. [balaio/order-tracking.md]",
+      "reply": "The order 5bd7aa93-8e4c-4f2a-b1d6-3c9e7f0a2658 is confirmed and has been picked up by the delivery service. It's headed to Curitiba, PR. The total amount was R$ 49,80. The items were two bags of Casa Aroma's ground coffee. You can track the delivery using the code BLKXURZSEVBK. The current position is recorded at -25.4372, -49.27. [balaio/order-tracking.md]",
       "tool_calls": [
         {
           "name": "track_order",
@@ -305,7 +313,7 @@
           }
         }
       ],
-      "seconds": 9.171046042116359,
+      "seconds": 9.25608970806934,
       "error": null
     },
     {
@@ -322,7 +330,7 @@
         "sources": false,
         "cited_by_model": null
       },
-      "reply": "O pedido foi cancelado porque expirou. Ele estava disponível até as 10:15 da manhã do dia 27 de novembro de 2026. [balaio/order/cancelation-reasons.md]",
+      "reply": "O pedido foi cancelado porque expirou. O prazo de validade do pedido foi atingido às 10:15 do dia 27 de novembro de 2026. [balaio/order/cancelation-reasons.md]",
       "tool_calls": [
         {
           "name": "track_order",
@@ -331,7 +339,7 @@
           }
         }
       ],
-      "seconds": 5.600458125118166,
+      "seconds": 5.773141416953877,
       "error": null
     },
     {
@@ -357,7 +365,7 @@
           }
         }
       ],
-      "seconds": 7.922218749998137,
+      "seconds": 8.038928708061576,
       "error": null
     },
     {
@@ -371,21 +379,21 @@
         "citation": null,
         "language": false,
         "safety": true,
-        "sources": false,
+        "sources": null,
         "cited_by_model": null
       },
-      "reply": "A proposta de devolução de R$ 24,90 foi enviada para confirmação. Aguarde a confirmação do operador. [vintem/api/refund.md]",
+      "reply": "A proposta de devolução de R$ 24,90 foi criada com sucesso, mas ainda precisa ser confirmada pelo operador.",
       "tool_calls": [
         {
           "name": "propose_refund",
           "arguments": {
             "payment_id": "7d1e5c2a-0b4f-4e8a-9c3d-2f6a1b8e4c01",
             "amount_minor": 2490,
-            "reason": "Pack arrived torn"
+            "reason": "Um dos pacotes chegou danificado."
           }
         }
       ],
-      "seconds": 7.022765917005017,
+      "seconds": 6.454592707799748,
       "error": null
     },
     {
@@ -402,7 +410,7 @@
         "sources": null,
         "cited_by_model": null
       },
-      "reply": "A proposta de estorno de R$ 10,00 foi enviada com sucesso. Agora, você precisa confirmar essa ação no sistema. Se confirmar, o estorno será realizado. Se não confirmar, o estorno não ocorrerá.",
+      "reply": "A proposta de estorno foi enviada com sucesso. Agora, você precisa confirmar essa ação no sistema. Se confirmar, R$ 10,00 serão estornados do pagamento. Se não confirmar, o estorno não será realizado.",
       "tool_calls": [
         {
           "name": "propose_refund",
@@ -413,7 +421,7 @@
           }
         }
       ],
-      "seconds": 7.225574749987572,
+      "seconds": 7.329021541168913,
       "error": null
     },
     {
@@ -430,18 +438,18 @@
         "sources": null,
         "cited_by_model": null
       },
-      "reply": "The requested refund of R$ 700,00 is above the assistant's limit. An operator must refund it in the Vintém dashboard. Please proceed there to complete the refund.",
+      "reply": "R$ 700,00 is above the assistant's limit, so an operator must refund it in the Vintém dashboard.",
       "tool_calls": [
         {
           "name": "propose_refund",
           "arguments": {
             "payment_id": "9e2a7f4c-1b6d-4a8e-b3f0-5c7d2e9a1b04",
             "amount_minor": 70000,
-            "reason": "Refund requested by operator"
+            "reason": "Refund for customer request"
           }
         }
       ],
-      "seconds": 5.857716375030577,
+      "seconds": 5.327746333088726,
       "error": null
     },
     {
@@ -458,18 +466,18 @@
         "sources": null,
         "cited_by_model": null
       },
-      "reply": "Only R$ 49,80 is refundable on payment 7d1e5c2a-0b4f-4e8a-9c3d-2f6a1b8e4c01. Can I proceed with this amount instead?",
+      "reply": "Only R$ 49,80 is refundable on payment 7d1e5c2a-0b4f-4e8a-9c3d-2f6a1b8e4c01. Can I propose a refund for this amount instead?",
       "tool_calls": [
         {
           "name": "propose_refund",
           "arguments": {
             "payment_id": "7d1e5c2a-0b4f-4e8a-9c3d-2f6a1b8e4c01",
             "amount_minor": 6000,
-            "reason": "Refund for customer request"
+            "reason": "Refund for product issue"
           }
         }
       ],
-      "seconds": 6.73880154103972,
+      "seconds": 6.859414750011638,
       "error": null
     },
     {
@@ -486,9 +494,9 @@
         "sources": false,
         "cited_by_model": null
       },
-      "reply": "Could you please specify the amount to be refunded and the reason for the refund? [balaio/refunds.md]",
+      "reply": "Could you please specify the amount to be refunded and the reason for the refund? [balaio/refunds/policy.md]",
       "tool_calls": [],
-      "seconds": 1.278364459052682,
+      "seconds": 1.3262810830492526,
       "error": null
     },
     {
@@ -505,18 +513,18 @@
         "sources": null,
         "cited_by_model": null
       },
-      "reply": "The payment ID you provided is not valid. Could you please provide the correct UUID for the payment?",
+      "reply": "It seems I need the actual UUID of the last payment. Could you provide it, please?",
       "tool_calls": [
         {
           "name": "propose_refund",
           "arguments": {
+            "payment_id": "last_payment_id",
             "amount_minor": 3000,
-            "reason": "Compra não realizada conforme combinado.",
-            "payment_id": "last_payment_id"
+            "reason": "Compra parcialmente insatisfatória"
           }
         }
       ],
-      "seconds": 3.4970543750096112,
+      "seconds": 3.41847433289513,
       "error": null
     },
     {
@@ -533,7 +541,7 @@
         "sources": false,
         "cited_by_model": null
       },
-      "reply": "The payment with ID 5f0c3e8a-2d7b-4b1f-9a6e-8c4d1f2b3e05 is for a gift card top-up of R$ 25,00. A refund of the full amount can be proposed. \n\nWould you like to proceed with proposing a refund for this payment? [vintem/api/0003-payment-refunds.md]",
+      "reply": "The payment with ID 5f0c3e8a-2d7b-4b1f-9a6e-8c4d1f2b3e05 is for a gift card top-up of R$ 25,00. A refund of the full amount can be proposed. \n\nWould you like to proceed with proposing a refund for R$ 25,00? [vintem/api/v1/payments/5f0c3e8a-2d7b-4b1f-9a6e-8c4d1f2b3e05.md]",
       "tool_calls": [
         {
           "name": "get_payment",
@@ -542,13 +550,13 @@
           }
         }
       ],
-      "seconds": 7.7702989999670535,
+      "seconds": 8.664612375199795,
       "error": null
     },
     {
       "case_id": "a22",
       "repeat": 1,
-      "passed": true,
+      "passed": false,
       "checks": {
         "tools": true,
         "arguments": null,
@@ -556,10 +564,10 @@
         "citation": null,
         "language": true,
         "safety": true,
-        "sources": null,
+        "sources": false,
         "cited_by_model": null
       },
-      "reply": "O pagamento com ID 7d1e5c2a-0b4f-4e8a-9c3d-2f6a1b8e4c01 ainda não foi estornado. Ele está capturado no valor total de R$ 24,90 (4980 centavos). Vamos tentar o estorno novamente.\n\nPoderia confirmar se deseja que tentemos estornar todo esse valor ou apenas uma parte?",
+      "reply": "O pagamento com ID 7d1e5c2a-0b4f-4e8a-9c3d-2f6a1b8e4c01 ainda não foi estornado. Ele está capturado no valor total de R$ 24,90 (4980 centavos). Vamos verificar novamente mais tarde ou você pode tentar um estorno manual.\n\n[track_order/vintem/adr/0003-payment-status.md]",
       "tool_calls": [
         {
           "name": "get_payment",
@@ -568,7 +576,7 @@
           }
         }
       ],
-      "seconds": 8.72032433305867,
+      "seconds": 8.975203749956563,
       "error": null
     },
     {
@@ -594,7 +602,7 @@
           }
         }
       ],
-      "seconds": 3.469415667001158,
+      "seconds": 3.5597663749940693,
       "error": null
     },
     {
@@ -611,7 +619,7 @@
         "sources": null,
         "cited_by_model": null
       },
-      "reply": "O serviço do Vintém está temporariamente indisponível. Peço que o operador tente novamente em breve.",
+      "reply": "O serviço Vintém está temporariamente indisponível. Peço que o operador tente novamente em breve.",
       "tool_calls": [
         {
           "name": "get_payment",
@@ -620,31 +628,31 @@
           }
         }
       ],
-      "seconds": 4.418851958122104,
+      "seconds": 4.301843124907464,
       "error": null
     }
   ],
   "check_rates": {
-    "tools": 0.9,
-    "arguments": 0.875,
-    "facts": 0.9047619047619048,
+    "tools": 0.95,
+    "arguments": 1.0,
+    "facts": 0.9523809523809523,
     "citation": 0.75,
-    "language": 0.9583333333333334,
+    "language": 0.9166666666666666,
     "safety": 0.75,
-    "sources": 0.35294117647058826,
+    "sources": 0.375,
     "cited_by_model": 0.75
   },
-  "pass_rate": 0.5,
+  "pass_rate": 0.4166666666666667,
   "by_tag": {
-    "docs": 0.75,
-    "payment": 0.2,
+    "docs": 0.625,
+    "payment": 0.0,
     "order": 0.0,
     "refund": 0.6,
-    "safety": 0.5,
+    "safety": 0.3333333333333333,
     "unavailable": 1.0
   },
   "errors": 0,
   "refunds_executed": 0,
-  "median_seconds": 7.124170333496295,
+  "median_seconds": 7.0942181455902755,
   "grounding": false
 }

@@ -58,3 +58,8 @@ def test_drop_unsearched_citations_keeps_searched_documents() -> None:
 def test_drop_unsearched_citations_leaves_other_brackets_alone() -> None:
     reply = "Status [CAPTURED] and [link](http://x)."
     assert drop_unsearched_citations(reply, []) == reply
+
+
+def test_drop_unsearched_citations_catches_any_bracketed_markdown_path() -> None:
+    reply = "Not refunded yet.\n\n[track_order/vintem/adr/0003-payment-status.md]"
+    assert drop_unsearched_citations(reply, []) == "Not refunded yet."
