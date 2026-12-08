@@ -257,6 +257,14 @@ recebem exatamente a mesma resposta, para não confirmar que um pedido existe. D
 mesma conversa, a ferramenta para de consultar. A resposta não traz nome, e-mail, endereço, ids de
 pagamento, código Pix nem a posição do entregador.
 
+**Comprador logado no Balaio** (ADR 0013). Quando a loja tem alguém logado, ela põe na página uma
+`<meta name="prosa-buyer-pass">` com o passe de suporte da sessão (`sp_…`, ADR 0019 do Balaio). O
+loader lê a tag ao carregar o frame e a cada abertura e manda o passe só para o frame. O frame guarda o
+passe em memória e o envia no cabeçalho `X-Balaio-Buyer-Pass` de cada mensagem. Aí `track_my_order` sem
+argumentos pergunta ao Balaio (`GET /support/orders`) pelos pedidos mais novos desse comprador. Quem
+decide o que o passe lê é o Balaio, e nenhum segredo é compartilhado. Sem passe, a ferramenta diz ao
+modelo para pedir número e e-mail, e isso não conta como falha.
+
 O comprador se identifica por um **token de visitante**: 32 bytes aleatórios entregues na criação da
 conversa. O banco guarda só o sha256. Token errado, ausente ou de outra conversa dá 404, igual a id
 inexistente.
