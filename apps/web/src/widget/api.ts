@@ -46,6 +46,18 @@ export function buyerPassFrom(data: unknown): string | null | undefined {
 interface Stored {
   id: string;
   token: string;
+  /** Fingerprint of the signed-in buyer's pass this conversation was used with; absent for a guest. */
+  buyer?: string;
+}
+
+/** FNV-1a: tells two passes apart without keeping either in storage (a pass is 256 random bits). */
+function fingerprint(pass: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < pass.length; i++) {
+    hash ^= pass.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16);
 }
 
 export class WidgetApi {
@@ -58,9 +70,19 @@ export class WidgetApi {
   /** Kept in memory only: the host page hands it over again on every open. */
   private buyerPass: string | null = null;
 
-  /** The pass sent with every request from now on; null stops sending one. */
-  setBuyerPass(pass: string | null): void {
+  /**
+   * The pass sent with every request from now on; null stops sending one. A conversation a signed-in buyer
+   * had is forgotten when the page has no buyer any more or another one: on a shared computer the next
+   * person must not see their orders. Returns true when it was forgotten.
+   */
+  setBuyerPass(pass: string | null): boolean {
     this.buyerPass = pass;
+    const stored = this.stored();
+    if (stored?.buyer !== undefined && stored.buyer !== (pass ? fingerprint(pass) : undefined)) {
+      this.forget();
+      return true;
+    }
+    return false;
   }
 
   /** The stored conversation, or null when there is none (or the server no longer knows it). */
@@ -97,9 +119,10 @@ export class WidgetApi {
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw) as Partial<Stored>;
-      return typeof parsed.id === "string" && typeof parsed.token === "string"
-        ? { id: parsed.id, token: parsed.token }
-        : null;
+      if (typeof parsed.id !== "string" || typeof parsed.token !== "string") return null;
+      return typeof parsed.buyer === "string"
+        ? { id: parsed.id, token: parsed.token, buyer: parsed.buyer }
+        : { id: parsed.id, token: parsed.token };
     } catch {
       return null;
     }
@@ -123,6 +146,10 @@ export class WidgetApi {
   private call(method: string, suffix: string, body?: unknown): Promise<Snapshot> {
     const stored = this.stored();
     if (!stored) return Promise.reject(new WidgetError("not-found", 404, "no conversation"));
+    if (this.buyerPass && stored.buyer !== fingerprint(this.buyerPass)) {
+      // From now on this conversation may hold the buyer's orders.
+      this.storage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, buyer: fingerprint(this.buyerPass) }));
+    }
     return this.request<Snapshot>(method, `/widget/api/conversations/${stored.id}${suffix}`, body, stored.token);
   }
 

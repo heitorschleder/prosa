@@ -101,7 +101,7 @@ function start(root: HTMLElement): void {
     if (data?.type === "prosa:opened") view.focusComposer();
     // Only the page that embeds the chat says who is signed in there (Balaio ADR 0019, ADR 0013 here).
     const pass = event.source === window.parent ? buyerPassFrom(data) : undefined;
-    if (pass !== undefined) api.setBuyerPass(pass);
+    if (pass !== undefined && api.setBuyerPass(pass)) restart();
   });
 
   api

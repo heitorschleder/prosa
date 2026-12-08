@@ -29,6 +29,10 @@ The third option.
   `{type: "prosa:buyer", pass}` to the frame, addressed to Prosa's origin. The frame accepts that
   message only from its parent window, keeps the pass in memory (never in `localStorage`), and sends
   it as `X-Balaio-Buyer-Pass` when it creates a conversation and with each message.
+- The chat itself is kept in the frame's `localStorage` so it survives page loads. Once a conversation
+  was used with a pass, the frame records a fingerprint of that pass (FNV-1a, not the pass). When the
+  page later has no buyer, or a different one, the frame drops the conversation and starts a new one,
+  so the next person on a shared computer does not see the previous buyer's orders.
 - Each message stores the header's value on the conversation (`buyer_pass`), or clears it when there
   is none, so signing out on Balaio also ends it here at the next message. A value that does not look
   like `sp_...` counts as no pass.
