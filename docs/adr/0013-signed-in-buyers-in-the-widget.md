@@ -39,7 +39,12 @@ The third option.
     ask for the number and the email. That is not a failed lookup.
   - With an order id from the buyer's own list, no email is needed. Any other id still needs the
     checkout email and still counts toward the 5-failure limit.
-- The customer prompt tells the model to call `track_my_order` with no arguments first.
+- The customer prompt tells the model to call `track_my_order` with no arguments first. In the live
+  run `qwen2.5:7b` asked a signed-in buyer for the order number anyway. So, like the forced
+  documentation search (ADR 0011), when a signed-in buyer's message is about an order (English or
+  Portuguese words such as "order", "delivery", "pedido", "encomenda", "cadê") and the model answers
+  with no tool, the agent calls `track_my_order` once and lets the model answer again. A message that
+  names an order id is left to the model. See `docs/screenshots/e5-widget-signed-in.png`.
 
 ## Consequences
 
