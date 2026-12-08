@@ -143,6 +143,8 @@ class FakeBalaio:
         self.orders: dict[str, dict[str, Any]] = {}
         self.shipments: dict[str, list[dict[str, Any]]] = {}
         self.tracking: dict[str, dict[str, Any]] = {}
+        # Support passes (Balaio ADR 0019): pass -> (buyer name, that buyer's order ids, newest first).
+        self.passes: dict[str, tuple[str, list[str]]] = {}
         self.unavailable = False
         self.requests = 0
 
@@ -154,6 +156,12 @@ class FakeBalaio:
         if self.unavailable:
             raise httpx.ConnectError("connection refused", request=request)
         parts = request.url.path.strip("/").split("/")
+        if request.url.host == "orders" and parts == ["support", "orders"]:
+            scheme, _, token = request.headers.get("authorization", "").partition(" ")
+            if scheme != "Bearer" or token not in self.passes:
+                return _problem(401, "unauthenticated", "the support pass is missing, unknown or ended")
+            name, ids = self.passes[token]
+            return httpx.Response(200, json={"buyerName": name, "orders": [self.orders[i] for i in ids[:5]]})
         if request.url.host == "orders" and len(parts) == 2 and parts[0] == "orders":
             order = self.orders.get(parts[1])
             if order is None:

@@ -40,6 +40,14 @@ NO_MATCH = (
     "No order with that number and email. Ask the customer to check both; they are in the order confirmation."
 )
 TOO_MANY = "Too many failed lookups in this conversation. Call handoff_to_human so a person can help."
+NOT_SIGNED_IN = (
+    "The customer is not signed in to Balaio. Ask for the order number and the email used at checkout,"
+    " then call track_my_order with both."
+)
+NEEDS_EMAIL = (
+    "That order is not one of the signed-in customer's recent orders. Ask for the email used at checkout"
+    " and call track_my_order with the order number and that email."
+)
 
 # Balaio's shipment states (ADR 0009 there), in words a 7B model will not misread: "READY_FOR_PICKUP"
 # alone reads like "come and collect it".
@@ -57,13 +65,15 @@ SPECS = [
     ToolSpec(
         "track_my_order",
         "Look up the customer's own Balaio order: status, items, payment status and each package's delivery"
-        " status. Needs the order number and the email used at checkout, both from the customer.",
+        " status. Call it with no arguments first: if the customer is signed in to Balaio it returns their"
+        " newest order and lists the others. Otherwise it says so; then ask the customer for the order"
+        " number and the email used at checkout and call it with both.",
         closed_schema(
             {
                 "order_id": UUID_SCHEMA,
                 "email": {"type": "string", "description": "The email the customer used at checkout."},
             },
-            ["order_id", "email"],
+            [],
         ),
     ),
     ToolSpec(
@@ -157,13 +167,46 @@ class CustomerToolbox:
     def _track(
         self, db: ConnectionFactory, conversation_id: uuid.UUID, arguments: dict[str, Any]
     ) -> ToolResult:
-        order_id = uuid_arg(arguments, "order_id")
-        email = text_arg(arguments, "email", 320).lower()
         with db() as conn:
             row = conn.execute(
-                "SELECT failed_lookups FROM agent.conversations WHERE id = %s", (conversation_id,)
+                "SELECT failed_lookups, buyer_pass FROM agent.conversations WHERE id = %s", (conversation_id,)
             ).fetchone()
-        if row is not None and row[0] >= self._max_failed_lookups:
+        failed, support_pass = (row[0], row[1]) if row is not None else (0, None)
+        # A signed-in buyer (Balaio ADR 0019) reaches their own orders with the pass; nothing is guessed, so
+        # nothing counts as a failed lookup.
+        mine = self._balaio.support_orders(support_pass) if support_pass else None
+        if arguments.get("order_id") is None:
+            if mine is None:
+                return error_result(NOT_SIGNED_IN)
+            orders = mine["orders"]
+            if not orders:
+                return ToolResult(
+                    {"signedIn": True, "orders": [], "note": "This customer has no orders yet."}
+                )
+            return ToolResult(
+                {
+                    "signedIn": True,
+                    "order": self._view(orders[0]),
+                    "otherRecentOrders": [
+                        {
+                            "orderId": o["id"],
+                            "status": o["status"],
+                            "createdAt": o.get("createdAt"),
+                            "totalMinor": o["totalMinor"],
+                        }
+                        for o in orders[1:]
+                    ],
+                }
+            )
+        order_id = uuid_arg(arguments, "order_id")
+        if mine is not None:
+            own = next((o for o in mine["orders"] if o["id"] == order_id), None)
+            if own is not None:
+                return ToolResult(self._view(own))
+            if not arguments.get("email"):
+                return error_result(NEEDS_EMAIL)
+        email = text_arg(arguments, "email", 320).lower()
+        if failed >= self._max_failed_lookups:
             return error_result(TOO_MANY)
         try:
             order = self._balaio.get_order(order_id)

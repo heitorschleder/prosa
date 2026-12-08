@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 import uuid
 from typing import Annotated, Any
@@ -41,6 +42,19 @@ class VisitorUnknown(Exception):
 
 def _token_hash(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
+
+
+BUYER_PASS_HEADER = "x-balaio-buyer-pass"
+_BUYER_PASS = re.compile(r"sp_[A-Za-z0-9_-]{20,100}")
+
+
+def _buyer_pass(request: Request) -> str | None:
+    """The signed-in Balaio buyer's support pass the widget sent (Balaio ADR 0019, ADR 0013 here).
+
+    Balaio decides whether it is valid when a tool uses it; a malformed value counts as no pass.
+    """
+    value = request.headers.get(BUYER_PASS_HEADER, "").strip()
+    return value if _BUYER_PASS.fullmatch(value) else None
 
 
 def widget_router(pool: ConnectionPool, agent: Agent, store: ConversationStore) -> APIRouter:
@@ -82,11 +96,19 @@ def widget_router(pool: ConnectionPool, agent: Agent, store: ConversationStore) 
             code="conversation-closed",
         )
 
+    def remember_buyer(conversation_id: uuid.UUID, buyer_pass: str | None) -> None:
+        # Every message carries the page's current pass, so signing out on Balaio clears it here too.
+        with pool.connection() as conn:
+            conn.execute(
+                "UPDATE agent.conversations SET buyer_pass = %s WHERE id = %s", (buyer_pass, conversation_id)
+            )
+
     @router.post("/conversations", status_code=201)
-    def create() -> dict[str, Any]:
+    def create(request: Request) -> dict[str, Any]:
         token = secrets.token_urlsafe(32)
         with pool.connection() as conn:
             cid = store.create(conn, channel="widget", visitor_token_hash=_token_hash(token))
+        remember_buyer(cid, _buyer_pass(request))
         return {"id": str(cid), "token": token, "status": "bot", "assignedTo": None, "messages": []}
 
     @router.get("/conversations/{conversation_id}", response_model=None)
@@ -107,6 +129,7 @@ def widget_router(pool: ConnectionPool, agent: Agent, store: ConversationStore) 
             authorize(request, conversation_id)
         except VisitorUnknown:
             return not_found()
+        remember_buyer(conversation_id, _buyer_pass(request))
         with pool.connection() as conn:
             before = store.last_message_id(conn, conversation_id)
             status = handoffs.load(conn, conversation_id).status

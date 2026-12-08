@@ -176,3 +176,56 @@ def test_message_validation(h: tuple[Harness, TestClient]) -> None:
         f"/widget/api/conversations/{cid}/handoff", json={"reason": "r" * 301}, headers=visitor
     )
     assert long_reason.status_code == 422
+
+
+PASS = "sp_" + "p" * 43
+
+
+def stored_pass(conn: Any, cid: str) -> str | None:
+    row = conn.execute("SELECT buyer_pass FROM agent.conversations WHERE id = %s", (cid,)).fetchone()
+    assert row is not None
+    value: str | None = row[0]
+    return value
+
+
+def test_signed_in_buyer_is_answered_without_an_order_id(h: tuple[Harness, TestClient], conn: Any) -> None:
+    harness, client = h
+    harness.world.balaio.passes[PASS] = ("Ana Souza", [ORDER])
+    harness.model.steps += [call("track_my_order"), say("It is on its way.")]
+    cid, visitor = start(client)
+
+    response = send(client, cid, visitor | {"X-Balaio-Buyer-Pass": PASS}, "Where is my order?")
+
+    assert response.status_code == 200
+    assert response.json()["messages"][-1]["text"] == "It is on its way."
+    assert stored_pass(conn, cid) == PASS
+
+
+def test_message_without_pass_clears_it(h: tuple[Harness, TestClient], conn: Any) -> None:
+    harness, client = h
+    harness.model.steps += [say("Hi."), say("Hello again.")]
+    cid, visitor = start(client)
+    send(client, cid, visitor | {"X-Balaio-Buyer-Pass": PASS}, "hi")
+
+    send(client, cid, visitor, "hi again")
+
+    assert stored_pass(conn, cid) is None
+
+
+def test_malformed_pass_is_ignored(h: tuple[Harness, TestClient], conn: Any) -> None:
+    harness, client = h
+    harness.model.steps += [say("Hi.")]
+    cid, visitor = start(client)
+
+    response = send(client, cid, visitor | {"X-Balaio-Buyer-Pass": "bs_" + "p" * 43}, "hi")
+
+    assert response.status_code == 200
+    assert stored_pass(conn, cid) is None
+
+
+def test_new_conversation_keeps_the_pass(h: tuple[Harness, TestClient], conn: Any) -> None:
+    _, client = h
+    response = client.post("/widget/api/conversations", headers={"X-Balaio-Buyer-Pass": PASS})
+
+    assert response.status_code == 201
+    assert stored_pass(conn, response.json()["id"]) == PASS

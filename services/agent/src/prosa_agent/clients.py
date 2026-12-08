@@ -126,6 +126,18 @@ class BalaioClient:
         result: dict[str, Any] = self._orders.request("GET", f"/orders/{order_id}")
         return result
 
+    def support_orders(self, support_pass: str) -> dict[str, Any] | None:
+        """The signed-in buyer's name and newest orders, or None when Balaio no longer accepts the pass."""
+        try:
+            result: dict[str, Any] = self._orders.request(
+                "GET", "/support/orders", headers={"Authorization": f"Bearer {support_pass}"}
+            )
+        except DownstreamError as e:
+            if e.status == 401:
+                return None
+            raise
+        return result
+
     def order_shipments(self, order_id: str) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = self._shipping.request("GET", f"/orders/{order_id}/shipments")
         return result
