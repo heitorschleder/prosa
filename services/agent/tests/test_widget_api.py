@@ -229,3 +229,21 @@ def test_new_conversation_keeps_the_pass(h: tuple[Harness, TestClient], conn: An
 
     assert response.status_code == 201
     assert stored_pass(conn, response.json()["id"]) == PASS
+
+
+def test_forced_lookup_only_with_ollama(pg_url: str, conn: Any) -> None:
+    # A made-up tool call without Claude's thinking blocks must not be replayed to Claude (ADR 0011).
+    for provider, forced in (("ollama", True), ("claude", False)):
+        world = World()
+        add_buyer_order(world, ORDER)
+        world.balaio.passes[PASS] = ("Ana Souza", [ORDER])
+        model = ScriptedModel(say("Send me the order number."), say("It is on its way."))
+        settings = Settings(database_url=pg_url, operator_token="test-operator", provider=provider)
+        app = create_app(
+            settings, model=model, toolbox=world.toolbox, customer_toolbox=world.customer_toolbox
+        )
+        with TestClient(app) as client:
+            cid, visitor = start(client)
+            body = send(client, cid, visitor | {"X-Balaio-Buyer-Pass": PASS}, "Where is my order?").json()
+        expected = "It is on its way." if forced else "Send me the order number."
+        assert body["messages"][-1]["text"] == expected, provider

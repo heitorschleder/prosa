@@ -44,7 +44,8 @@ The third option.
   documentation search (ADR 0011), when a signed-in buyer's message is about an order (English or
   Portuguese words such as "order", "delivery", "pedido", "encomenda", "cadê") and the model answers
   with no tool, the agent calls `track_my_order` once and lets the model answer again. A message that
-  names an order id is left to the model. See `docs/screenshots/e5-widget-signed-in.png`.
+  names an order id is left to the model. Like the forced search, this runs only with Ollama: a made-up
+  tool call is never replayed to Claude (ADR 0011). See `docs/screenshots/e5-widget-signed-in.png`.
 
 ## Consequences
 
