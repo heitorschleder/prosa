@@ -153,6 +153,11 @@ buttons for refunds.
   conversations get their own prompt and tools. `track_my_order` needs the order number and the
   checkout email; a wrong email and an unknown order get the same answer, and lookups stop after 5
   failures. Visitor tokens are stored as sha256; a wrong token is 404.
+- **Signed-in buyers need no order number** ([ADR 0013](docs/adr/0013-signed-in-buyers-in-the-widget.md)).
+  When Balaio's storefront has a signed-in buyer, it puts the session's read-only support pass in a
+  `<meta name="prosa-buyer-pass">` tag. The loader hands it to the chat frame, and `track_my_order`
+  with no arguments reads the buyer's newest orders from Balaio with it. Balaio decides what the pass
+  can read; signing out there ends it.
 - **A person is always one click away.** "Talk to a person" calls the API directly; the model's
   `handoff_to_human` tool is a second path. If a reply promises a person without calling the tool
   (the 7B model did this in the live run), the conversation is queued anyway.

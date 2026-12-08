@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { STORAGE_KEY, WidgetApi, WidgetError } from "./api";
+import { buyerPassFrom, STORAGE_KEY, WidgetApi, WidgetError } from "./api";
 
 function json(status: number, body: unknown): Response {
   const type = status >= 400 ? "application/problem+json" : "application/json";
@@ -71,5 +71,36 @@ describe("WidgetApi", () => {
     expect(created).toBe(1);
     const urls = fetchFn.mock.calls.map((c) => String(c[0]));
     expect(urls.filter((u) => u === "/widget/api/conversations/c1/handoff")).toHaveLength(2);
+  });
+});
+
+describe("buyer pass (Balaio ADR 0019)", () => {
+  const PASS = `sp_${"p".repeat(43)}`;
+
+  it("sends the pass when creating the conversation and with each message, and stops after it is cleared", async () => {
+    localStorage.clear();
+    const fetchFn = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json(201, { ...snapshot, token: "tok" }))
+      .mockImplementation(async () => json(200, snapshot));
+    const api = new WidgetApi("", localStorage, fetchFn);
+    api.setBuyerPass(PASS);
+    await api.send("where is my order?");
+    const header = (call: number) => new Headers(fetchFn.mock.calls[call]?.[1]?.headers).get("x-balaio-buyer-pass");
+    expect(header(0)).toBe(PASS);
+    expect(header(1)).toBe(PASS);
+
+    api.setBuyerPass(null);
+    await api.send("thanks");
+    expect(header(2)).toBeNull();
+  });
+
+  it("reads only well-formed buyer messages", () => {
+    expect(buyerPassFrom({ type: "prosa:buyer", pass: PASS })).toBe(PASS);
+    expect(buyerPassFrom({ type: "prosa:buyer", pass: null })).toBeNull();
+    expect(buyerPassFrom({ type: "prosa:buyer", pass: "bs_session" })).toBeNull();
+    expect(buyerPassFrom({ type: "prosa:buyer", pass: 42 })).toBeNull();
+    expect(buyerPassFrom({ type: "prosa:opened" })).toBeUndefined();
+    expect(buyerPassFrom(null)).toBeUndefined();
   });
 });

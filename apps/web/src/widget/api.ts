@@ -31,6 +31,18 @@ export class WidgetError extends Error {
 
 export const STORAGE_KEY = "prosa.widget.conversation";
 
+const BUYER_PASS = /^sp_[A-Za-z0-9_-]{20,100}$/;
+
+/**
+ * The signed-in Balaio buyer's support pass from a `prosa:buyer` message of the loader (Balaio ADR 0019):
+ * the pass, null when there is none (or it is malformed), undefined when the message is something else.
+ */
+export function buyerPassFrom(data: unknown): string | null | undefined {
+  if (typeof data !== "object" || data === null || (data as { type?: unknown }).type !== "prosa:buyer") return undefined;
+  const pass = (data as { pass?: unknown }).pass;
+  return typeof pass === "string" && BUYER_PASS.test(pass) ? pass : null;
+}
+
 interface Stored {
   id: string;
   token: string;
@@ -42,6 +54,14 @@ export class WidgetApi {
     private readonly storage: Storage = localStorage,
     private readonly fetchFn: typeof fetch = (...args) => fetch(...args),
   ) {}
+
+  /** Kept in memory only: the host page hands it over again on every open. */
+  private buyerPass: string | null = null;
+
+  /** The pass sent with every request from now on; null stops sending one. */
+  setBuyerPass(pass: string | null): void {
+    this.buyerPass = pass;
+  }
 
   /** The stored conversation, or null when there is none (or the server no longer knows it). */
   async resume(): Promise<Snapshot | null> {
@@ -109,6 +129,7 @@ export class WidgetApi {
   private async request<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
     const headers: Record<string, string> = {};
     if (token) headers.authorization = `Bearer ${token}`;
+    if (this.buyerPass) headers["x-balaio-buyer-pass"] = this.buyerPass;
     if (body !== undefined) headers["content-type"] = "application/json";
     let response: Response;
     try {
