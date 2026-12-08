@@ -20,6 +20,7 @@ from prosa_agent.clients import (
     NotFound,
 )
 from prosa_agent.db import ConnectionFactory
+from prosa_agent.grounding import has_id
 from prosa_agent.llm import ToolSpec
 from prosa_agent.tools import (
     SEARCH_DOCS,
@@ -118,6 +119,14 @@ _NOT_A_PROMISE = re.compile(
 )
 
 
+# A message about the buyer's own order, in English or Portuguese ("where is my order?", "cadê o pedido").
+_ABOUT_AN_ORDER = re.compile(
+    r"\b(orders?|package|parcel|deliver\w*|shipping|shipment|track\w*|arriv\w*"
+    r"|pedidos?|encomendas?|entregas?|pacotes?|rastre\w*|cheg\w*|cad[eê])\b",
+    re.IGNORECASE,
+)
+
+
 def promises_a_person(text: str) -> bool:
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text)
     return any(_PROMISES.search(s) and not _NOT_A_PROMISE.search(s) for s in sentences)
@@ -133,6 +142,20 @@ class CustomerToolbox:
 
     def specs(self) -> list[ToolSpec]:
         return SPECS
+
+    def forced_call(
+        self, db: ConnectionFactory, conversation_id: uuid.UUID, text: str
+    ) -> tuple[str, dict[str, Any]] | None:
+        """`track_my_order` with no arguments for a signed-in buyer's question about an order that the model
+        answered without looking (qwen2.5:7b asked for the order number instead, ADR 0013). A message that
+        names an order id is left to the model."""
+        if not _ABOUT_AN_ORDER.search(text) or has_id(text):
+            return None
+        with db() as conn:
+            row = conn.execute(
+                "SELECT buyer_pass FROM agent.conversations WHERE id = %s", (conversation_id,)
+            ).fetchone()
+        return ("track_my_order", {}) if row is not None and row[0] else None
 
     def run(
         self, db: ConnectionFactory, conversation_id: uuid.UUID, name: str, arguments: dict[str, Any]

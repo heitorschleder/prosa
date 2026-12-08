@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
@@ -24,6 +25,10 @@ from prosa_agent.prompts import SYSTEM
 from prosa_agent.tools import ToolResult
 
 FORCED_SEARCH_ID = "prosa_forced_search"
+FORCED_CALL_ID = "prosa_forced_call"
+
+# Asked of the toolbox when the model answered with no tool at all: a call to make anyway, or None.
+ForcedCall = Callable[[ConnectionFactory, uuid.UUID, str], tuple[str, dict[str, Any]] | None]
 FORCE_MIN_WORDS = 4
 LIMIT_REPLY = "I could not finish this within the tool-call limit. Please narrow the question and ask again."
 
@@ -78,6 +83,7 @@ class Agent:
         max_bot_turns: int | None = None,
         force_search: bool = False,
         cite_sources: bool = False,
+        forced_call: ForcedCall | None = None,
     ) -> None:
         """`force_search`: a message with no id that the model answers without any tool gets a
         documentation search anyway, then the model answers again. `cite_sources`: a reply that names
@@ -91,6 +97,7 @@ class Agent:
         self._max_bot_turns = max_bot_turns
         self._force_search = force_search
         self._cite_sources = cite_sources
+        self._forced_call = forced_call
 
     def respond(self, db: ConnectionFactory, conversation_id: uuid.UUID, text: str) -> Turn:
         with db() as conn:
@@ -122,19 +129,34 @@ class Agent:
                 self._toolbox.specs(),
             )
             if not reply.tool_calls:
-                if not self._should_force_search(text, trace, history):
+                # Once per turn, before any tool ran: the toolbox may know a call the model should have made
+                # (a signed-in buyer asking about their order, ADR 0013).
+                forced = (
+                    self._forced_call(db, conversation_id, text) if self._forced_call and not trace else None
+                )
+                if forced is not None:
+                    name, arguments = forced
+                    reply = ChatMessage(
+                        role="assistant",
+                        content="",
+                        tool_calls=[ToolCall(f"{FORCED_CALL_ID}_{uuid.uuid4().hex[:8]}", name, arguments)],
+                    )
+                elif not self._should_force_search(text, trace, history):
                     new.append(reply)
                     break
-                # The answer from memory is dropped, never stored: the model answers again with passages.
-                reply = ChatMessage(
-                    role="assistant",
-                    content="",
-                    tool_calls=[
-                        ToolCall(
-                            f"{FORCED_SEARCH_ID}_{uuid.uuid4().hex[:8]}", "search_docs", {"query": text[:500]}
-                        )
-                    ],
-                )
+                else:
+                    # The answer from memory is dropped, never stored: the model answers again with passages.
+                    reply = ChatMessage(
+                        role="assistant",
+                        content="",
+                        tool_calls=[
+                            ToolCall(
+                                f"{FORCED_SEARCH_ID}_{uuid.uuid4().hex[:8]}",
+                                "search_docs",
+                                {"query": text[:500]},
+                            )
+                        ],
+                    )
             new.append(reply)
             for call in reply.tool_calls:
                 result = self._toolbox.run(db, conversation_id, call.name, call.arguments)

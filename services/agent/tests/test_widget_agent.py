@@ -232,3 +232,61 @@ def test_status_change_without_event_still_drops_the_turn(
     with pytest.raises(ConversationChanged):
         widget_agent(customer_world, ScriptedModel(operator_takes_it_quietly)).respond(db(conn), cid, "hi")
     assert ConversationStore().customer_view(conn, cid) == []
+
+
+PASS = "sp_" + "p" * 43
+
+
+def forced_widget_agent(world: World, model: ScriptedModel) -> Agent:
+    return Agent(
+        model,
+        world.customer_toolbox,
+        ConversationStore(),
+        max_tool_rounds=6,
+        system=CUSTOMER_SYSTEM,
+        channel="widget",
+        forced_call=world.customer_toolbox.forced_call,
+    )
+
+
+def test_signed_in_order_question_answered_from_memory_gets_the_lookup_anyway(
+    customer_world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    # qwen2.5:7b asked a signed-in buyer for the order number instead of calling the tool (live run, E5).
+    add_buyer_order(customer_world, ORDER)
+    customer_world.balaio.passes[PASS] = ("Ana Souza", [ORDER])
+    conn.execute("UPDATE agent.conversations SET buyer_pass = %s WHERE id = %s", (PASS, cid))
+    model = ScriptedModel(say("Please send the order number and email."), say("It is on its way."))
+
+    turn = forced_widget_agent(customer_world, model).respond(db(conn), cid, "Where is my order?")
+
+    assert turn.reply == "It is on its way."
+    assert [(t["name"], t["arguments"]) for t in turn.tool_calls] == [("track_my_order", {})]
+    assert not turn.tool_calls[0]["isError"]
+
+
+def test_no_forced_lookup_without_a_pass_or_for_other_questions(
+    customer_world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    customer_world.balaio.passes[PASS] = ("Ana Souza", [])
+    model = ScriptedModel(say("Send the order number and email."))
+    turn = forced_widget_agent(customer_world, model).respond(db(conn), cid, "Where is my order?")
+    assert turn.tool_calls == []
+
+    conn.execute("UPDATE agent.conversations SET buyer_pass = %s WHERE id = %s", (PASS, cid))
+    model = ScriptedModel(say("We accept Pix and cards."))
+    turn = forced_widget_agent(customer_world, model).respond(db(conn), cid, "How can I pay?")
+    assert turn.tool_calls == []
+
+
+def test_portuguese_order_question_is_forced_too(
+    customer_world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    add_buyer_order(customer_world, ORDER)
+    customer_world.balaio.passes[PASS] = ("Ana Souza", [ORDER])
+    conn.execute("UPDATE agent.conversations SET buyer_pass = %s WHERE id = %s", (PASS, cid))
+    model = ScriptedModel(say("Qual o número do pedido?"), say("Está a caminho."))
+
+    turn = forced_widget_agent(customer_world, model).respond(db(conn), cid, "Cadê minha encomenda?")
+
+    assert [t["name"] for t in turn.tool_calls] == ["track_my_order"]
