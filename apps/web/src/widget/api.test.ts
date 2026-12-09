@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { STORAGE_KEY, WidgetApi, WidgetError } from "./api";
+import { buyerPassFrom, STORAGE_KEY, WidgetApi, WidgetError } from "./api";
 
 function json(status: number, body: unknown): Response {
   const type = status >= 400 ? "application/problem+json" : "application/json";
@@ -71,5 +71,85 @@ describe("WidgetApi", () => {
     expect(created).toBe(1);
     const urls = fetchFn.mock.calls.map((c) => String(c[0]));
     expect(urls.filter((u) => u === "/widget/api/conversations/c1/handoff")).toHaveLength(2);
+  });
+});
+
+describe("buyer pass (Balaio ADR 0019)", () => {
+  const PASS = `sp_${"p".repeat(43)}`;
+
+  it("sends the pass when creating the conversation and with each message, and stops after it is cleared", async () => {
+    localStorage.clear();
+    const fetchFn = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json(201, { ...snapshot, token: "tok" }))
+      .mockImplementation(async () => json(200, snapshot));
+    const api = new WidgetApi("", localStorage, fetchFn);
+    api.setBuyerPass(PASS);
+    await api.send("where is my order?");
+    const header = (call: number) => new Headers(fetchFn.mock.calls[call]?.[1]?.headers).get("x-balaio-buyer-pass");
+    expect(header(0)).toBe(PASS);
+    expect(header(1)).toBe(PASS);
+
+    // Signing out starts a new conversation, created and continued without the pass.
+    fetchFn.mockResolvedValueOnce(json(201, { ...snapshot, id: "c2", token: "tok2" }));
+    expect(api.setBuyerPass(null)).toBe(true);
+    await api.send("thanks");
+    expect(fetchFn.mock.calls[2]?.[0]).toBe("/widget/api/conversations");
+    expect(header(2)).toBeNull();
+    expect(header(3)).toBeNull();
+  });
+
+  it("reads only well-formed buyer messages", () => {
+    expect(buyerPassFrom({ type: "prosa:buyer", pass: PASS })).toBe(PASS);
+    expect(buyerPassFrom({ type: "prosa:buyer", pass: null })).toBeNull();
+    expect(buyerPassFrom({ type: "prosa:buyer", pass: "bs_session" })).toBeNull();
+    expect(buyerPassFrom({ type: "prosa:buyer", pass: 42 })).toBeNull();
+    expect(buyerPassFrom({ type: "prosa:opened" })).toBeUndefined();
+    expect(buyerPassFrom(null)).toBeUndefined();
+  });
+});
+
+describe("signing out on the host page (Balaio ADR 0019)", () => {
+  const A = `sp_${"a".repeat(43)}`;
+  const B = `sp_${"b".repeat(43)}`;
+
+  async function talkedAs(pass: string | null): Promise<WidgetApi> {
+    localStorage.clear();
+    const fetchFn = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json(201, { ...snapshot, token: "tok" }))
+      .mockImplementation(async () => json(200, snapshot));
+    const api = new WidgetApi("", localStorage, fetchFn);
+    api.setBuyerPass(pass);
+    await api.send("where is my order?");
+    return api;
+  }
+
+  it("forgets a signed-in buyer's conversation when the page has no buyer any more", async () => {
+    const api = await talkedAs(A);
+    expect(api.setBuyerPass(null)).toBe(true);
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it("forgets it when another buyer signs in, even after a reload of the frame", async () => {
+    await talkedAs(A);
+    const reloaded = new WidgetApi("", localStorage, vi.fn<typeof fetch>());
+    expect(reloaded.setBuyerPass(B)).toBe(true);
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it("keeps it for the same buyer, and keeps a guest's conversation when they sign in", async () => {
+    const api = await talkedAs(A);
+    expect(api.setBuyerPass(A)).toBe(false);
+    expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
+
+    const guest = await talkedAs(null);
+    expect(guest.setBuyerPass(A)).toBe(false);
+    expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
+  });
+
+  it("never stores the pass itself", async () => {
+    await talkedAs(A);
+    expect(localStorage.getItem(STORAGE_KEY)).not.toContain(A);
   });
 });

@@ -4,6 +4,9 @@
  * and gets a "Help" launcher and the chat in an iframe served from the same origin as the script.
  * The iframe keeps the conversation away from the host page's scripts and styles; the only message
  * the host listens to is "close", and only from that origin.
+ *
+ * A host page with signed-in buyers can add <meta name="prosa-buyer-pass" content="sp_..."> (Balaio ADR
+ * 0019). The loader reads it when the frame loads and on every open, and hands it to the frame only.
  */
 
 import { createElement, MessageCircle, X, type IconNode } from "lucide";
@@ -56,12 +59,20 @@ export function install(doc: Document, scriptSrc: string): void {
   launcher.setAttribute("aria-controls", frame.id);
   launcher.setAttribute("aria-expanded", "false");
 
+  // Read each time: the host page may sign the buyer in or out on a client navigation.
+  const sendBuyer = () => {
+    const pass = doc.querySelector<HTMLMetaElement>('meta[name="prosa-buyer-pass"]')?.content || null;
+    frame.contentWindow?.postMessage({ type: "prosa:buyer", pass }, origin);
+  };
+  frame.addEventListener("load", sendBuyer);
+
   const setOpen = (open: boolean) => {
     frame.hidden = !open;
     launcher.setAttribute("aria-expanded", String(open));
     launcher.querySelector("svg")?.replaceWith(open ? launcherIcon(X, "close") : launcherIcon(MessageCircle, "chat"));
     if (open) {
       frame.focus();
+      sendBuyer();
       frame.contentWindow?.postMessage({ type: "prosa:opened" }, origin);
     } else {
       launcher.focus();

@@ -18,7 +18,11 @@ def _fresh_database(pg_url: str) -> str:
 def test_migrate_creates_schema_once(pg_url: str) -> None:
     url = _fresh_database(pg_url)
     with connect(url) as conn:
-        assert migrate(conn) == ["0001_conversations_and_actions", "0002_widget_channel_and_handoff"]
+        assert migrate(conn) == [
+            "0001_conversations_and_actions",
+            "0002_widget_channel_and_handoff",
+            "0003_buyer_pass",
+        ]
         assert migrate(conn) == []
         tables = {
             row[0]
@@ -51,7 +55,7 @@ def test_concurrent_migrate(pg_url: str) -> None:
     assert errors == []
     assert sorted(results, key=len) == [
         [],
-        ["0001_conversations_and_actions", "0002_widget_channel_and_handoff"],
+        ["0001_conversations_and_actions", "0002_widget_channel_and_handoff", "0003_buyer_pass"],
     ]
 
 

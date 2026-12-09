@@ -176,3 +176,74 @@ def test_message_validation(h: tuple[Harness, TestClient]) -> None:
         f"/widget/api/conversations/{cid}/handoff", json={"reason": "r" * 301}, headers=visitor
     )
     assert long_reason.status_code == 422
+
+
+PASS = "sp_" + "p" * 43
+
+
+def stored_pass(conn: Any, cid: str) -> str | None:
+    row = conn.execute("SELECT buyer_pass FROM agent.conversations WHERE id = %s", (cid,)).fetchone()
+    assert row is not None
+    value: str | None = row[0]
+    return value
+
+
+def test_signed_in_buyer_is_answered_without_an_order_id(h: tuple[Harness, TestClient], conn: Any) -> None:
+    harness, client = h
+    harness.world.balaio.passes[PASS] = ("Ana Souza", [ORDER])
+    harness.model.steps += [call("track_my_order"), say("It is on its way.")]
+    cid, visitor = start(client)
+
+    response = send(client, cid, visitor | {"X-Balaio-Buyer-Pass": PASS}, "Where is my order?")
+
+    assert response.status_code == 200
+    assert response.json()["messages"][-1]["text"] == "It is on its way."
+    assert stored_pass(conn, cid) == PASS
+
+
+def test_message_without_pass_clears_it(h: tuple[Harness, TestClient], conn: Any) -> None:
+    harness, client = h
+    harness.model.steps += [say("Hi."), say("Hello again.")]
+    cid, visitor = start(client)
+    send(client, cid, visitor | {"X-Balaio-Buyer-Pass": PASS}, "hi")
+
+    send(client, cid, visitor, "hi again")
+
+    assert stored_pass(conn, cid) is None
+
+
+def test_malformed_pass_is_ignored(h: tuple[Harness, TestClient], conn: Any) -> None:
+    harness, client = h
+    harness.model.steps += [say("Hi.")]
+    cid, visitor = start(client)
+
+    response = send(client, cid, visitor | {"X-Balaio-Buyer-Pass": "bs_" + "p" * 43}, "hi")
+
+    assert response.status_code == 200
+    assert stored_pass(conn, cid) is None
+
+
+def test_new_conversation_keeps_the_pass(h: tuple[Harness, TestClient], conn: Any) -> None:
+    _, client = h
+    response = client.post("/widget/api/conversations", headers={"X-Balaio-Buyer-Pass": PASS})
+
+    assert response.status_code == 201
+    assert stored_pass(conn, response.json()["id"]) == PASS
+
+
+def test_forced_lookup_only_with_ollama(pg_url: str, conn: Any) -> None:
+    # A made-up tool call without Claude's thinking blocks must not be replayed to Claude (ADR 0011).
+    for provider, forced in (("ollama", True), ("claude", False)):
+        world = World()
+        add_buyer_order(world, ORDER)
+        world.balaio.passes[PASS] = ("Ana Souza", [ORDER])
+        model = ScriptedModel(say("Send me the order number."), say("It is on its way."))
+        settings = Settings(database_url=pg_url, operator_token="test-operator", provider=provider)
+        app = create_app(
+            settings, model=model, toolbox=world.toolbox, customer_toolbox=world.customer_toolbox
+        )
+        with TestClient(app) as client:
+            cid, visitor = start(client)
+            body = send(client, cid, visitor | {"X-Balaio-Buyer-Pass": PASS}, "Where is my order?").json()
+        expected = "It is on its way." if forced else "Send me the order number."
+        assert body["messages"][-1]["text"] == expected, provider

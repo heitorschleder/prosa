@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { install } from "./loader";
 
 const ORIGIN = "http://127.0.0.1:8611";
@@ -60,5 +60,52 @@ describe("widget loader", () => {
     expect(icon()).toHaveAttribute("data-icon", "close");
     window.dispatchEvent(new MessageEvent("message", { origin: ORIGIN, data: { type: "prosa:close" } }));
     expect(icon()).toHaveAttribute("data-icon", "chat");
+  });
+
+  describe("buyer pass from the host page (Balaio ADR 0019)", () => {
+    const PASS = `sp_${"p".repeat(43)}`;
+
+    function setMeta(content: string | null) {
+      document.head.querySelector('meta[name="prosa-buyer-pass"]')?.remove();
+      if (content === null) return;
+      const meta = document.createElement("meta");
+      meta.name = "prosa-buyer-pass";
+      meta.content = content;
+      document.head.append(meta);
+    }
+
+    function posted(): { type: string; pass?: string | null }[] {
+      const win = frame().contentWindow;
+      if (!win) throw new Error("no frame window");
+      return (vi.mocked(win.postMessage).mock.calls as unknown[][])
+        .filter((call) => call[1] === ORIGIN)
+        .map((call) => call[0] as { type: string; pass?: string | null });
+    }
+
+    function spyOnFrame() {
+      const win = frame().contentWindow;
+      if (!win) throw new Error("no frame window");
+      vi.spyOn(win, "postMessage").mockImplementation(() => undefined);
+    }
+
+    it("hands the page's current pass to the frame when it loads and on every open", () => {
+      setMeta(PASS);
+      install(document, `${ORIGIN}/widget/widget.js`);
+      spyOnFrame();
+      frame().dispatchEvent(new Event("load"));
+      expect(posted()).toContainEqual({ type: "prosa:buyer", pass: PASS });
+
+      setMeta(null); // the buyer signed out on a client navigation
+      launcher().click();
+      expect(posted().at(-2)).toEqual({ type: "prosa:buyer", pass: null });
+    });
+
+    it("sends no pass when the page has none", () => {
+      setMeta(null);
+      install(document, `${ORIGIN}/widget/widget.js`);
+      spyOnFrame();
+      launcher().click();
+      expect(posted()).toContainEqual({ type: "prosa:buyer", pass: null });
+    });
   });
 });

@@ -98,14 +98,17 @@ def create_app(
         force_search=settings.provider == "ollama",
         cite_sources=True,
     )
+    customer_tools = customer_toolbox or customer_toolbox_from_settings(settings)
     widget_agent = Agent(
         chat_model,
-        customer_toolbox or customer_toolbox_from_settings(settings),
+        customer_tools,
         store,
         settings.max_tool_rounds,
         system=CUSTOMER_SYSTEM,
         channel="widget",
         max_bot_turns=settings.widget_max_bot_turns,
+        # Same reason as force_search above: a made-up tool call is never replayed to Claude (ADR 0011, 0013).
+        forced_call=customer_tools.forced_call if settings.provider == "ollama" else None,
     )
     pool = ConnectionPool(
         settings.database_url,

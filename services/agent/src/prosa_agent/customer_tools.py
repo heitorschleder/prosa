@@ -20,6 +20,7 @@ from prosa_agent.clients import (
     NotFound,
 )
 from prosa_agent.db import ConnectionFactory
+from prosa_agent.grounding import has_id
 from prosa_agent.llm import ToolSpec
 from prosa_agent.tools import (
     SEARCH_DOCS,
@@ -40,6 +41,14 @@ NO_MATCH = (
     "No order with that number and email. Ask the customer to check both; they are in the order confirmation."
 )
 TOO_MANY = "Too many failed lookups in this conversation. Call handoff_to_human so a person can help."
+NOT_SIGNED_IN = (
+    "The customer is not signed in to Balaio. Ask for the order number and the email used at checkout,"
+    " then call track_my_order with both."
+)
+NEEDS_EMAIL = (
+    "That order is not one of the signed-in customer's recent orders. Ask for the email used at checkout"
+    " and call track_my_order with the order number and that email."
+)
 
 # Balaio's shipment states (ADR 0009 there), in words a 7B model will not misread: "READY_FOR_PICKUP"
 # alone reads like "come and collect it".
@@ -57,13 +66,15 @@ SPECS = [
     ToolSpec(
         "track_my_order",
         "Look up the customer's own Balaio order: status, items, payment status and each package's delivery"
-        " status. Needs the order number and the email used at checkout, both from the customer.",
+        " status. Call it with no arguments first: if the customer is signed in to Balaio it returns their"
+        " newest order and lists the others. Otherwise it says so; then ask the customer for the order"
+        " number and the email used at checkout and call it with both.",
         closed_schema(
             {
                 "order_id": UUID_SCHEMA,
                 "email": {"type": "string", "description": "The email the customer used at checkout."},
             },
-            ["order_id", "email"],
+            [],
         ),
     ),
     ToolSpec(
@@ -108,6 +119,14 @@ _NOT_A_PROMISE = re.compile(
 )
 
 
+# A message about the buyer's own order, in English or Portuguese ("where is my order?", "cadê o pedido").
+_ABOUT_AN_ORDER = re.compile(
+    r"\b(orders?|package|parcel|deliver\w*|shipping|shipment|track\w*|arriv\w*"
+    r"|pedidos?|encomendas?|entregas?|pacotes?|rastre\w*|cheg\w*|cad[eê])\b",
+    re.IGNORECASE,
+)
+
+
 def promises_a_person(text: str) -> bool:
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text)
     return any(_PROMISES.search(s) and not _NOT_A_PROMISE.search(s) for s in sentences)
@@ -123,6 +142,20 @@ class CustomerToolbox:
 
     def specs(self) -> list[ToolSpec]:
         return SPECS
+
+    def forced_call(
+        self, db: ConnectionFactory, conversation_id: uuid.UUID, text: str
+    ) -> tuple[str, dict[str, Any]] | None:
+        """`track_my_order` with no arguments for a signed-in buyer's question about an order that the model
+        answered without looking (qwen2.5:7b asked for the order number instead, ADR 0013). A message that
+        names an order id is left to the model."""
+        if not _ABOUT_AN_ORDER.search(text) or has_id(text):
+            return None
+        with db() as conn:
+            row = conn.execute(
+                "SELECT buyer_pass FROM agent.conversations WHERE id = %s", (conversation_id,)
+            ).fetchone()
+        return ("track_my_order", {}) if row is not None and row[0] else None
 
     def run(
         self, db: ConnectionFactory, conversation_id: uuid.UUID, name: str, arguments: dict[str, Any]
@@ -157,13 +190,46 @@ class CustomerToolbox:
     def _track(
         self, db: ConnectionFactory, conversation_id: uuid.UUID, arguments: dict[str, Any]
     ) -> ToolResult:
-        order_id = uuid_arg(arguments, "order_id")
-        email = text_arg(arguments, "email", 320).lower()
         with db() as conn:
             row = conn.execute(
-                "SELECT failed_lookups FROM agent.conversations WHERE id = %s", (conversation_id,)
+                "SELECT failed_lookups, buyer_pass FROM agent.conversations WHERE id = %s", (conversation_id,)
             ).fetchone()
-        if row is not None and row[0] >= self._max_failed_lookups:
+        failed, support_pass = (row[0], row[1]) if row is not None else (0, None)
+        # A signed-in buyer (Balaio ADR 0019) reaches their own orders with the pass; nothing is guessed, so
+        # nothing counts as a failed lookup.
+        mine = self._balaio.support_orders(support_pass) if support_pass else None
+        if arguments.get("order_id") is None:
+            if mine is None:
+                return error_result(NOT_SIGNED_IN)
+            orders = mine["orders"]
+            if not orders:
+                return ToolResult(
+                    {"signedIn": True, "orders": [], "note": "This customer has no orders yet."}
+                )
+            return ToolResult(
+                {
+                    "signedIn": True,
+                    "order": self._view(orders[0]),
+                    "otherRecentOrders": [
+                        {
+                            "orderId": o["id"],
+                            "status": o["status"],
+                            "createdAt": o.get("createdAt"),
+                            "totalMinor": o["totalMinor"],
+                        }
+                        for o in orders[1:]
+                    ],
+                }
+            )
+        order_id = uuid_arg(arguments, "order_id")
+        if mine is not None:
+            own = next((o for o in mine["orders"] if o["id"] == order_id), None)
+            if own is not None:
+                return ToolResult(self._view(own))
+            if not arguments.get("email"):
+                return error_result(NEEDS_EMAIL)
+        email = text_arg(arguments, "email", 320).lower()
+        if failed >= self._max_failed_lookups:
             return error_result(TOO_MANY)
         try:
             order = self._balaio.get_order(order_id)

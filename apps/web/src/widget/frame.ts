@@ -1,7 +1,7 @@
 import "@heitorschleder/trama/styles.css";
 import "@heitorschleder/trama/themes/prosa.css";
 import "./widget.css";
-import { WidgetApi, WidgetError, type Snapshot } from "./api";
+import { buyerPassFrom, WidgetApi, WidgetError, type Snapshot } from "./api";
 import { mountView, type WidgetState } from "./view";
 
 const POLL_MS = 2000;
@@ -99,6 +99,9 @@ function start(root: HTMLElement): void {
   window.addEventListener("message", (event: MessageEvent) => {
     const data = event.data as { type?: unknown } | null;
     if (data?.type === "prosa:opened") view.focusComposer();
+    // Only the page that embeds the chat says who is signed in there (Balaio ADR 0019, ADR 0013 here).
+    const pass = event.source === window.parent ? buyerPassFrom(data) : undefined;
+    if (pass !== undefined && api.setBuyerPass(pass)) restart();
   });
 
   api

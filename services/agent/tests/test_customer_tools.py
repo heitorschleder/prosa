@@ -131,3 +131,114 @@ def test_shipment_status_is_explained_for_the_model(
     world.balaio.tracking["BL9"]["status"] = "SOMETHING_NEW"
     result = run(world, conn, cid, "track_my_order", order_id=ORDER, email="ana.souza@example.com")
     assert "statusMeaning" not in result.content["shipments"][0]
+
+
+PASS = "sp_" + "p" * 43
+
+
+def sign_in(conn: psycopg.Connection, cid: uuid.UUID, pass_: str | None = PASS) -> None:
+    conn.execute("UPDATE agent.conversations SET buyer_pass = %s WHERE id = %s", (pass_, cid))
+
+
+def failed_lookups(conn: psycopg.Connection, cid: uuid.UUID) -> int:
+    row = conn.execute("SELECT failed_lookups FROM agent.conversations WHERE id = %s", (cid,)).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def test_order_id_and_email_are_optional_in_the_schema(world: World) -> None:
+    spec = next(s for s in world.customer_toolbox.specs() if s.name == "track_my_order")
+    assert spec.parameters["required"] == []
+
+
+def test_signed_in_buyer_needs_no_order_id(world: World, conn: psycopg.Connection, cid: uuid.UUID) -> None:
+    add_buyer_order(world, OTHER)
+    world.balaio.orders[OTHER]["createdAt"] = "2026-12-01T10:00:00Z"
+    world.balaio.passes[PASS] = ("Ana Souza", [OTHER, ORDER])
+    sign_in(conn, cid)
+
+    result = run(world, conn, cid, "track_my_order")
+
+    assert not result.is_error
+    assert result.content["signedIn"] is True
+    assert result.content["order"]["orderId"] == OTHER
+    assert result.content["order"]["shipments"][0]["trackingCode"] == "BL9"
+    assert result.content["otherRecentOrders"] == [
+        {"orderId": ORDER, "status": "CONFIRMED", "createdAt": "2026-11-30T01:00:00Z", "totalMinor": 8_000}
+    ]
+    assert "buyer" not in json.dumps(result.content)
+
+
+def test_signed_in_buyer_with_no_orders(world: World, conn: psycopg.Connection, cid: uuid.UUID) -> None:
+    world.balaio.passes[PASS] = ("Ana Souza", [])
+    sign_in(conn, cid)
+
+    result = run(world, conn, cid, "track_my_order")
+
+    assert not result.is_error
+    assert result.content == {"signedIn": True, "orders": [], "note": "This customer has no orders yet."}
+
+
+def test_no_pass_asks_for_number_and_email_without_counting_a_failure(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    result = run(world, conn, cid, "track_my_order")
+
+    assert result.is_error
+    assert "not signed in" in result.content["error"]
+    assert "order number" in result.content["error"]
+    assert failed_lookups(conn, cid) == 0
+    assert world.balaio.requests == 0
+
+
+def test_expired_pass_falls_back_to_number_and_email(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    sign_in(conn, cid, "sp_" + "x" * 43)  # Balaio no longer knows it
+
+    result = run(world, conn, cid, "track_my_order")
+
+    assert result.is_error
+    assert "not signed in" in result.content["error"]
+    assert failed_lookups(conn, cid) == 0
+    ok = run(world, conn, cid, "track_my_order", order_id=ORDER, email="ana.souza@example.com")
+    assert not ok.is_error
+
+
+def test_order_id_from_the_pass_needs_no_email(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    world.balaio.passes[PASS] = ("Ana Souza", [ORDER])
+    sign_in(conn, cid)
+
+    result = run(world, conn, cid, "track_my_order", order_id=ORDER)
+
+    assert not result.is_error
+    assert result.content["orderId"] == ORDER
+
+
+def test_other_order_id_still_needs_the_email(world: World, conn: psycopg.Connection, cid: uuid.UUID) -> None:
+    add_buyer_order(world, OTHER)
+    world.balaio.passes[PASS] = ("Ana Souza", [ORDER])
+    sign_in(conn, cid)
+
+    without_email = run(world, conn, cid, "track_my_order", order_id=OTHER)
+    wrong_email = run(world, conn, cid, "track_my_order", order_id=OTHER, email="x@example.com")
+
+    assert without_email.is_error
+    assert "email" in without_email.content["error"]
+    assert wrong_email.is_error and wrong_email.content["error"] == NO_MATCH
+    assert failed_lookups(conn, cid) == 1
+
+
+def test_balaio_down_with_a_pass_says_try_again(
+    world: World, conn: psycopg.Connection, cid: uuid.UUID
+) -> None:
+    world.balaio.passes[PASS] = ("Ana Souza", [ORDER])
+    sign_in(conn, cid)
+    world.balaio.unavailable = True
+
+    result = run(world, conn, cid, "track_my_order")
+
+    assert result.is_error
+    assert "try again" in result.content["error"]
